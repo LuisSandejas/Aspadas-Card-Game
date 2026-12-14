@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "tsx tests/engine.test.ts",
-    "sim": "tsx sim/balance.ts"
+    "sim": "tsx sim/balance.ts",
+    "start": "node server/server.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -23,7 +24,9 @@
     "vite-plugin-singlefile": "^2.3.4"
   },
   "dependencies": {
+    "framer-motion": "^11.18.2",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "ws": "^8.23.2"
   }
 }
