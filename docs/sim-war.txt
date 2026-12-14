@@ -1,0 +1,46 @@
+
+══ ASPADAS balance — ruleset "War Council" (war) ══
+{"id":"war","handSize":10,"muster":2,"roundDraw":1,"power":{"t1":2,"t2":3,"t3":5,"J":6,"Q":7,"K":8,"A":3,"X":0},"orosOptional":true,"librosLook":2,"spyDraw":2,"opener":"loser","commands":true,"maxRounds":3,"orosHire":true,"copasBonus":0,"copasBless":true,"bastosRoyals":true,"jokerSelf":1,"secondBonus":0,"secondMuster":0,"openerSkipsDraw":false,"drawLoserOnly":false}
+
+▸ Skill: Veteran vs Recruit    51.2% (draws   1.7%)
+
+▸ Mirror (Veteran×Veteran, n=6000)
+  opener wins  55.5% · stalemates   1.8% · avg rounds 2.49 · avg cards played 35.5 · avg round margin 8.0
+  opening-hand raw power edge → win rate (luck check):
+     -30:  43.9%  (n=57)
+     -20:  46.7%  (n=630)
+     -10:  52.4%  (n=2715)
+       0:  49.9%  (n=4571)
+      10:  47.8%  (n=2960)
+      20:  53.4%  (n=781)
+      30:  53.0%  (n=66)
+  card in opening hand → holder win rate:
+    Libros 8-10             56.6%  (n=5573)
+    Ace (any)               56.2%  (n=6960)
+    Oros 8-10               54.9%  (n=5660)
+    Libros 5-7              52.9%  (n=5572)
+    Jack (any)              52.5%  (n=6867)
+    King (any)              52.2%  (n=6916)
+    Libros 2-4              52.2%  (n=5561)
+    Oros 5-7                51.2%  (n=5665)
+    Oros 2-4                49.8%  (n=5680)
+    Bastos 8-10             47.7%  (n=5689)
+    Queen (any)             46.5%  (n=6922)
+    Copas 8-10              46.2%  (n=5633)
+    Bastos 5-7              45.0%  (n=5675)
+    Copas 2-4               45.0%  (n=5647)
+    Copas 5-7               44.0%  (n=5663)
+    Bastos 2-4              44.0%  (n=5733)
+    Joker                   42.0%  (n=81)
+
+▸ Generals (Veteran mirror, row vs column, n=1000 each)
+                 tribute sanctuary  archives     siege
+tribute                —     53.0%     49.9%     55.0%
+sanctuary          45.1%         —     47.0%     51.3%
+archives           49.1%     51.3%         —     56.6%
+siege              46.6%     48.2%     45.0%         —
+  tribute    avg  52.6%
+  sanctuary  avg  47.8%
+  archives   avg  52.3%
+  siege      avg  46.6%
+  (archives vs no general:  73.5%)

@@ -1,0 +1,7 @@
+Tabletop Classic (as written)      luck(fav wins)  67.4  skill(vet>rec)  53.4  opener  50.6  3-round  40.9  close rounds  27.0  stalemate   9.0
+Classic + 2-card muster            luck(fav wins)  65.2  skill(vet>rec)  52.3  opener  50.1  3-round  45.5  close rounds  27.2  stalemate   8.2
+flatter curve 2/3/5 J6 Q7 K8 A3    luck(fav wins)  58.0  skill(vet>rec)  54.1  opener  51.8  3-round  42.2  close rounds  40.4  stalemate   8.3
+…+ draw 1 per round                luck(fav wins)  57.5  skill(vet>rec)  53.1  opener  51.3  3-round  41.6  close rounds  32.7  stalemate   2.0
+…+ generals, muster, loser opens   luck(fav wins)  56.2  skill(vet>rec)  52.8  opener  51.2  3-round  45.6  close rounds  42.4  stalemate   2.2
+War Council (final): + Oros hire, Copas bless, Bastos royals, Joker 1 luck(fav wins)  52.3  skill(vet>rec)  49.4  opener  52.4  3-round  51.9  close rounds  29.0  stalemate   3.3
+(rejected) + opener skips R2 draw if won R1 luck(fav wins)  50.6  skill(vet>rec)  47.2  opener  44.2  3-round  60.6  close rounds  29.5  stalemate   3.1

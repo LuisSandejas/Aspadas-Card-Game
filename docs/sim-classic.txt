@@ -1,0 +1,32 @@
+
+══ ASPADAS balance — ruleset "Tabletop Classic" (classic) ══
+{"id":"classic","handSize":10,"muster":0,"roundDraw":0,"power":{"t1":1,"t2":2,"t3":4,"J":6,"Q":8,"K":10,"A":5,"X":0},"orosOptional":false,"librosLook":2,"spyDraw":2,"opener":"coin","commands":false,"maxRounds":3,"orosHire":false,"copasBonus":0,"copasBless":false,"bastosRoyals":false,"jokerSelf":2,"secondBonus":0,"secondMuster":0,"openerSkipsDraw":false,"drawLoserOnly":false}
+
+▸ Mirror (Veteran×Veteran, n=6000)
+  opener wins  50.8% · stalemates   8.9% · avg rounds 2.41 · avg cards played 29.6 · avg round margin 10.8
+  opening-hand raw power edge → win rate (luck check):
+     -30:  10.7%  (n=299)
+     -20:  19.7%  (n=1027)
+     -10:  32.7%  (n=2393)
+       0:  48.8%  (n=3183)
+      10:  66.2%  (n=2550)
+      20:  79.2%  (n=1133)
+      30:  89.9%  (n=345)
+  card in opening hand → holder win rate:
+    King (any)              62.9%  (n=6242)
+    Jack (any)              57.1%  (n=6210)
+    Libros 5-7              56.3%  (n=5008)
+    Libros 8-10             56.0%  (n=5001)
+    Libros 2-4              54.7%  (n=5030)
+    Ace (any)               52.5%  (n=6236)
+    Queen (any)             50.2%  (n=6258)
+    Copas 5-7               46.5%  (n=5117)
+    Bastos 5-7              46.2%  (n=5101)
+    Copas 8-10              45.8%  (n=5091)
+    Bastos 8-10             45.6%  (n=5118)
+    Bastos 2-4              44.8%  (n=5154)
+    Oros 8-10               44.6%  (n=5083)
+    Copas 2-4               44.3%  (n=5063)
+    Joker                   43.9%  (n=3658)
+    Oros 5-7                43.9%  (n=5093)
+    Oros 2-4                42.5%  (n=5115)
