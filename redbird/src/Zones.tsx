@@ -116,6 +116,18 @@ const VERB: Partial<Record<GameEvent["t"], string>> = {
   move: "moved",
 };
 
+/** The most recent card played, with a line saying who did what. */
+export function lastPlay(s: GameState, me: number): { key: string; caption: string } | null {
+  for (let i = s.log.length - 1; i >= 0; i--) {
+    const e = s.log[i];
+    if (e.key && VERB[e.t] && DEFS[e.key] && e.p !== undefined) {
+      const who = e.p === me ? "You" : s.players[e.p].name;
+      return { key: e.key, caption: `${who} ${VERB[e.t]}` };
+    }
+  }
+  return null;
+}
+
 /** The last cards played, by anyone. */
 export function PlayedFeed({ s, me, onOpen }: { s: GameState; me: number; onOpen: () => void }) {
   const items = s.log.filter((e) => e.key && VERB[e.t] && DEFS[e.key] && e.p !== undefined).slice(-7);

@@ -375,7 +375,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
             />
             {armed && <div className="armed-tip">Touch it once more to give the Command</div>}
           </div>
-          <Hand cards={myHand} rules={rules} selectable={!!handMode} selected={selected} onSelect={onSelect} onPlay={onPlay} newIds={fresh.hand} blocked={blocked} onBlocked={onBlocked} />
+          <Hand cards={myHand} rules={rules} selectable={!!handMode} selected={selected} onSelect={onSelect} onPlay={onPlay} newIds={fresh.hand} blocked={blocked} onBlocked={onBlocked} onDrop={handMode === "play" ? (id) => act({ type: "play", id }) : undefined} />
           <div className="dock-right">
             {herald.length > 0 && view.seats.length > 2 && (
               <ol className="herald" aria-live="polite">

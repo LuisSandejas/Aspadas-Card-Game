@@ -32,8 +32,10 @@ export const CardView = memo(
   const zoom = useZoom();
   const hold = useRef<number | null>(null);
   const held = useRef(false);
-  const start = () => {
+  const origin = useRef<[number, number] | null>(null);
+  const start = (e: React.PointerEvent) => {
     held.current = false;
+    origin.current = [e.clientX, e.clientY];
     if (p.hidden) return;
     hold.current = window.setTimeout(() => {
       held.current = true;
@@ -60,6 +62,11 @@ export const CardView = memo(
       transition={{ type: "spring", stiffness: 260, damping: 28, mass: 0.9 }}
       onPointerDown={start}
       onPointerUp={end}
+      onPointerMove={(e) => {
+        // Moving the card (a drag) is not a press-and-hold.
+        const o = origin.current;
+        if (hold.current && o && Math.hypot(e.clientX - o[0], e.clientY - o[1]) > 6) end();
+      }}
       onPointerLeave={end}
       onContextMenu={(e) => {
         e.preventDefault();

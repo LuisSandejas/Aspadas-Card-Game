@@ -12,7 +12,7 @@ import type { Client } from "./room";
 import { seatColour, seatToken } from "./seats";
 import { type Flow, Sheet, handOptions } from "./Sheet";
 import { SoundToggles } from "./Sound";
-import { AreaPeek, BankStack, GroupView, PlayedFeed, PlayedModal, PlayerZone, Stars } from "./Zones";
+import { AreaPeek, BankStack, GroupView, PlayedModal, PlayerZone, Stars, lastPlay } from "./Zones";
 
 export { GroupView };
 
@@ -52,6 +52,10 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
   const [toast, setToast] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [fxBusy, setFxBusy] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [dropT, setDropT] = useState<string | null>(null);
+  const dragging = useRef(false);
   const pend = s.pending;
   const myTurn = !!pend && pend.kind === "turn" && pend.p === me;
   const left = PLAYS - s.plays;
@@ -89,8 +93,50 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
     client.act(a);
   };
 
+  const say = (msg: string) => {
+    audio.play("error");
+    setToast(msg);
+    setTimeout(() => setToast((t) => (t === msg ? null : t)), 2400);
+  };
+
+  // Drag and drop: what lies under the pointer, and what dropping there means.
+  const targetAt = (x: number, y: number): string | null => {
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (el.closest(".hand")) continue;
+      const z = el.closest("[data-drop]");
+      if (z) return z.getAttribute("data-drop");
+    }
+    return null;
+  };
+  const drop = (c: string, t: string | null) => {
+    if (!t || !myTurn) return;
+    const k = s.deck[c];
+    const d = DEFS[k];
+    if (!d) return;
+    if (left <= 0) return say("No plays left this turn. End your turn.");
+    const opts = handOptions(s, me, c, (f) => (setSel(null), setFlow(f)), act);
+    const bank = opts.find((o) => o.cls === "gold");
+    const main = opts.filter((o) => o.cls === "primary");
+    if (t === "bank") {
+      if (!bank) return say("Courses can't be banked. Drop it on your courses.");
+      return bank.off ? say(bank.off) : (audio.play("bank"), bank.on());
+    }
+    if (t.startsWith("g:") && (d.kind === "course" || d.kind === "cross")) {
+      const col = t.slice(2) as never;
+      if (placeColours(k).includes(col)) return act({ type: "place", card: c, colour: col });
+    }
+    if (t.startsWith("opp:") && d.action === "fine") return act({ type: "fine", card: c, target: +t.slice(4) });
+    if (d.kind === "credit") return act({ type: "bank", card: c });
+    const ok = main.filter((o) => !o.off);
+    if (!ok.length) return say(main[0]?.off ?? "That card can't be played now.");
+    if (ok.length === 1) return ok[0].on();
+    setFlow({ card: c, step: "enrol" });
+  };
+  const dz = (key: string, cls = "") => ({ "data-drop": key, className: `${cls} ${drag ? "can-drop" : ""} ${dropT === key ? "over" : ""}` });
+
   // One tap does the obvious thing: bank credits, enrol single-colour courses.
   const tapHand = (c: string) => {
+    if (dragging.current) return;
     if (!myTurn) {
       audio.play("select");
       setSel((x) => (x === c ? null : c));
@@ -120,11 +166,22 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
               : `${waitingFor} is discarding`
       : null;
 
-  const discardTop = s.discard[s.discard.length - 1];
+  const last = lastPlay(s, me);
+  const spotKey = hover ?? (drag ? s.deck[drag] : null) ?? last?.key ?? null;
   const handN = mine.hand.length;
 
   return (
-    <div className={`table n${s.players.length}`} onPointerDown={() => audio.unlock()}>
+    <div
+      className={`table n${s.players.length} ${drag ? "dragging" : ""}`}
+      onPointerDown={() => audio.unlock()}
+      onPointerOver={(e) => {
+        if (e.pointerType !== "mouse" || drag) return;
+        const el = (e.target as Element).closest("[data-k]");
+        const k = el && !el.closest(".spot") ? el.getAttribute("data-k") : null;
+        setHover(k);
+      }}
+      onPointerLeave={() => setHover(null)}
+    >
       <div className="table-bg" />
       <header className="topbar">
         <button className="icon-btn" onClick={() => setConfirmLeave(true)} title="Leave" aria-label="Leave">
@@ -140,98 +197,163 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
         </button>
       </header>
 
-      <section className={`opps n${others.length}`}>
-        {others.map((p) => (
-          <PlayerZone key={p} s={s} p={p} me={me} active={s.turn === p} onOpen={() => (audio.play("open"), setPeek(p))} />
-        ))}
-      </section>
-
-      <section className="centre">
-        <div className="pile">
-          <div className="card deck-card" title="Draw pile">
-            <CardFace k="" />
-            <span className="pile-n">{s.drawCount ?? 0}</span>
-          </div>
-          <button className="card discard-card" onClick={() => (audio.play("open"), setPlayed(true))} title="See every card played">
-            {discardTop ? <CardFace k={s.deck[discardTop]} /> : <div className="face empty">Discard</div>}
-          </button>
-        </div>
-        <PlayedFeed s={s} me={me} onOpen={() => (audio.play("open"), setPlayed(true))} />
-        <div className="turn-info">
-          <AnimatePresence mode="wait">
-            <motion.div key={myTurn ? "mine" : (waitText ?? "x")} className={`turn-banner ${myTurn ? "mine" : ""}`} initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -8, opacity: 0 }}>
-              {myTurn ? "Your turn" : (waitText ?? "")}
-            </motion.div>
-          </AnimatePresence>
-          {myTurn && (
-            <>
-              <div className="plays" data-testid="plays-left">
-                {Array.from({ length: PLAYS }, (_, i) => (
-                  <i key={i} className={i < left ? "on" : ""} />
-                ))}
-                <span>
-                  {left} play{left === 1 ? "" : "s"} left
-                </span>
+      <div className="board">
+        <main className="field">
+          <section className={`opps n${others.length}`}>
+            {others.map((p) => (
+              <div key={p} {...dz(`opp:${p}`, "opp-drop")}>
+                <PlayerZone s={s} p={p} me={me} active={s.turn === p} onOpen={() => (audio.play("open"), setPeek(p))} />
               </div>
-              <button className={`btn ${left === 0 ? "primary glow" : "ghost"} end`} onClick={() => (audio.play("click"), act({ type: "end" }))}>
-                End turn
-              </button>
-            </>
-          )}
-        </div>
-      </section>
-
-      <section className="zone mine" style={{ ["--pc" as string]: seatColour(me) }}>
-        <header className="zone-head">
-          <span className="tok">
-            <TokenIcon token={seatToken(me)} size={22} />
-          </span>
-          <span className="zone-name">{mine.name}</span>
-          <Stars n={completedColours(s, me).length} />
-          <span className="zone-hint">{completedColours(s, me).length}/3 requirements</span>
-        </header>
-        <div className="zone-body">
-          <BankStack s={s} p={me} size="mine" onOpen={() => (audio.play("open"), setPeek(me))} />
-          <div className="groups">
-            {mine.groups.map((g) => (
-              <GroupView
-                key={g.id}
-                s={s}
-                g={g}
-                size="mine"
-                onCard={(c) => {
-                  if (DEFS[s.deck[c]]?.kind !== "cross") return;
-                  audio.play("select");
-                  setFlow({ card: c, where: "area" });
-                }}
-              />
             ))}
-            {!mine.groups.length && <p className="none">Enrol in courses to build groups. Complete three colours to graduate.</p>}
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <section className="hand" data-testid="hand" style={{ ["--hn" as string]: handN }}>
-        <AnimatePresence>
-          {mine.hand.map((c, i) => (
-            <motion.div key={c} className={`hand-slot ${sel === c ? "lift" : ""}`} style={{ zIndex: sel === c ? 40 : i }} exit={{ opacity: 0, y: -80, transition: { duration: 0.2 } }}>
-              {sel === c && myTurn && (
-                <motion.div className="act-bar" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                  {opts.map((o) => (
-                    <button key={o.label} className={`btn sm ${o.cls ?? ""}`} disabled={!!o.off} onClick={() => (audio.play("click"), o.on())} title={o.off}>
-                      {o.label}
-                      {o.off && <small>{o.off}</small>}
-                    </button>
-                  ))}
+          <section {...dz("area", "zone mine")} style={{ ["--pc" as string]: seatColour(me) }}>
+            <header className="zone-head">
+              <span className="tok">
+                <TokenIcon token={seatToken(me)} size={22} />
+              </span>
+              <span className="zone-name">{mine.name}</span>
+              <Stars n={completedColours(s, me).length} />
+              <span className="zone-hint">{completedColours(s, me).length}/3 colours complete</span>
+            </header>
+            <div className="zone-body">
+              <div {...dz("bank", "bank-drop")}>
+                <BankStack s={s} p={me} size="mine" onOpen={() => (audio.play("open"), setPeek(me))} />
+              </div>
+              <div className="groups">
+                {mine.groups.map((g) => (
+                  <div key={g.id} {...dz(`g:${g.colour}`, "group-drop")}>
+                    <GroupView
+                      s={s}
+                      g={g}
+                      size="mine"
+                      onCard={(c) => {
+                        if (DEFS[s.deck[c]]?.kind !== "cross") return;
+                        audio.play("select");
+                        setFlow({ card: c, where: "area" });
+                      }}
+                    />
+                  </div>
+                ))}
+                {!mine.groups.length && <p className="none">Your courses go here. Complete groups in three different colours to graduate.</p>}
+              </div>
+            </div>
+          </section>
+
+          <section className="hand" data-testid="hand" style={{ ["--hn" as string]: handN }}>
+            <>
+              {mine.hand.map((c, i) => (
+                <motion.div
+                  key={c}
+                  className={`hand-slot ${sel === c ? "lift" : ""} ${drag === c ? "held" : ""}`}
+                  style={{ zIndex: drag === c ? 200 : sel === c ? 40 : i }}
+                  drag={myTurn}
+                  dragSnapToOrigin
+                  dragMomentum={false}
+                  dragElastic={0.6}
+                  whileDrag={{ scale: 1.08, rotate: -3 }}
+                  onDragStart={() => {
+                    dragging.current = true;
+                    setSel(null);
+                    setDrag(c);
+                    audio.play("select");
+                  }}
+                  onDrag={(e) => {
+                    const pe = e as PointerEvent;
+                    const t = targetAt(pe.clientX, pe.clientY);
+                    setDropT((x) => (x === t ? x : t));
+                  }}
+                  onDragEnd={(e) => {
+                    const pe = e as PointerEvent;
+                    const t = targetAt(pe.clientX, pe.clientY);
+                    setDrag(null);
+                    setDropT(null);
+                    drop(c, t);
+                    setTimeout(() => (dragging.current = false), 60);
+                  }}
+                >
+                  {sel === c && myTurn && !drag && (
+                    <motion.div className="act-bar" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+                      {opts.map((o) => (
+                        <button key={o.label} className={`btn sm ${o.cls ?? ""}`} disabled={!!o.off} onClick={() => (audio.play("click"), o.on())} title={o.off}>
+                          {o.label}
+                          {o.off && <small>{o.off}</small>}
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
+                  <Card id={c} k={s.deck[c]} selected={sel === c} onClick={() => tapHand(c)} layout={drag !== c} />
                 </motion.div>
+              ))}
+            </>
+            {!handN && <p className="none">Your hand is empty. You will draw 5 next turn.</p>}
+          </section>
+        </main>
+
+        <aside className="rail">
+          <div className="turn-info">
+            <AnimatePresence mode="wait">
+              <motion.div key={myTurn ? "mine" : (waitText ?? "x")} className={`turn-banner ${myTurn ? "mine" : ""}`} initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -8, opacity: 0 }}>
+                {myTurn ? "Your turn" : (waitText ?? "")}
+              </motion.div>
+            </AnimatePresence>
+            {myTurn && (
+              <>
+                <div className="plays" data-testid="plays-left">
+                  {Array.from({ length: PLAYS }, (_, i) => (
+                    <i key={i} className={i < left ? "on" : ""} />
+                  ))}
+                  <span>
+                    {left} play{left === 1 ? "" : "s"} left
+                  </span>
+                </div>
+                <button className={`btn ${left === 0 ? "primary glow" : "ghost"} end`} onClick={() => (audio.play("click"), act({ type: "end" }))}>
+                  End turn
+                </button>
+              </>
+            )}
+          </div>
+
+          <div {...dz("play", "spot")}>
+            <div className="spot-label">{hover ? "Close-up" : drag ? "Drop here to play" : last ? last.caption : "Nothing played yet"}</div>
+            <AnimatePresence mode="popLayout">
+              {spotKey ? (
+                <motion.button
+                  key={(hover ? "h" : "l") + spotKey}
+                  className="card spot-card"
+                  initial={{ opacity: 0, scale: 0.92, rotateY: hover ? 0 : 70 }}
+                  animate={{ opacity: 1, scale: 1, rotateY: 0 }}
+                  exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                  transition={{ type: "spring", stiffness: 260, damping: 24 }}
+                  onClick={() => (audio.play("open"), setPlayed(true))}
+                  title="See every card played"
+                >
+                  <CardFace k={spotKey} />
+                </motion.button>
+              ) : (
+                <div className="card spot-card spot-empty">
+                  <span>The latest card played shows here</span>
+                </div>
               )}
-              <Card id={c} k={s.deck[c]} selected={sel === c} onClick={() => tapHand(c)} />
-            </motion.div>
-          ))}
-        </AnimatePresence>
-        {!handN && <p className="none">Your hand is empty. You will draw 5 next turn.</p>}
-      </section>
-      {myTurn && !sel && handN > 0 && <div className="hand-tip">Tap a credit to bank it, a course to enrol. Other cards show their choices.</div>}
+            </AnimatePresence>
+          </div>
+
+          <div className="rail-foot">
+            <div className="deck-mini" title="Draw pile">
+              <div className="card">
+                <CardFace k="" />
+              </div>
+              <span>
+                <b>{s.drawCount ?? 0}</b> in the deck
+              </span>
+            </div>
+            <button className="btn ghost sm" onClick={() => (audio.play("open"), setPlayed(true))}>
+              History
+            </button>
+          </div>
+          {myTurn && <p className="rail-tip">Drag a card onto your courses to enrol, onto your bank to bank it, or onto this pile to play it. You can also tap it.</p>}
+        </aside>
+      </div>
 
       <Log s={s} open={logOpen} onClose={() => setLogOpen(false)} />
 

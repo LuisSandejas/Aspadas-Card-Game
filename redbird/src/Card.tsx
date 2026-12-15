@@ -93,7 +93,16 @@ const FeeLine = ({ c }: { c: Colour }) => (
   </div>
 );
 
+/** A card's face. The wrapper carries the card key so the table can preview it on hover. */
 export function CardFace({ k }: { k: string }) {
+  return (
+    <div className="kf" data-k={k || undefined}>
+      <FaceInner k={k} />
+    </div>
+  );
+}
+
+function FaceInner({ k }: { k: string }) {
   const d = DEFS[k];
   if (!d) return <CardBack />;
   switch (d.kind) {
@@ -178,10 +187,10 @@ export function CardFace({ k }: { k: string }) {
         <div className={`face act oh ${tutor ? "tutor" : ""}`} style={a ? ({ "--a": COLOUR[a].hex, "--b": COLOUR[b].hex } as CSSProperties) : undefined}>
           <Badge v={d.value} />
           <div className="kind">{tutor ? "Office Hours card" : "Office Hours card"}</div>
-          <div className="disc">
+          <div className="ico">
             <OfficeIcon size={30} tutor={tutor} />
-            <span>{tutor ? "PRIVATE TUTORING" : "OFFICE HOURS"}</span>
           </div>
+          <div className="aname">{tutor ? "Private Tutoring" : "Office Hours"}</div>
           {!tutor && (
             <div className="tags">
               <span style={{ background: COLOUR[a].hex, color: COLOUR[a].ink }}>{COLOUR[a].short}</span>
@@ -197,10 +206,10 @@ export function CardFace({ k }: { k: string }) {
         <div className={`face act a-${d.action}`} style={{ "--t": ACTION_TINT[d.action!] } as CSSProperties}>
           <Badge v={d.value} />
           <div className="kind">Action card</div>
-          <div className="disc">
+          <div className="ico">
             <ActionIcon id={d.action!} size={30} />
-            <span>{d.name}</span>
           </div>
+          <div className="aname">{d.name}</div>
           <p className="rule">{ruleOf(d)}</p>
         </div>
       );

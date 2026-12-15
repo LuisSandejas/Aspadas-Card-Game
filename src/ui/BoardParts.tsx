@@ -1,6 +1,6 @@
 // Pieces of the battle table: seat banners, field rows, hands, power seals.
 import { AnimatePresence, motion } from "framer-motion";
-import { memo } from "react";
+import { memo, useRef, useState } from "react";
 import { type Card, isNumbered, kindOf, tierOf } from "../engine/cards";
 import type { FieldCard, GameState, Target } from "../engine/game";
 import { powerOf, seatPower } from "../engine/game";
@@ -180,8 +180,18 @@ export const Hand = memo(function Hand(props: {
   /** Cards that may not leave the hand just now (a second Espiya in one round). */
   blocked?: Set<string>;
   onBlocked?: (id: string) => void;
+  /** Drag a card out of the hand onto the battlefield to deploy it. */
+  onDrop?: (id: string) => void;
 }) {
   const n = props.cards.length;
+  const dragged = useRef(false);
+  const [held, setHeld] = useState<string | null>(null);
+  // Anywhere on the field counts, so long as the card has left the hand.
+  const onField = (x: number, y: number) => {
+    const hand = document.querySelector(".dock .hand")?.getBoundingClientRect();
+    if (hand && y > hand.top + 10) return false;
+    return document.elementsFromPoint(x, y).some((el) => el.closest(".battle .side, .battle .midline, .board .side, .board .midline"));
+  };
   const sorted = props.cards.slice().sort((a, b) => order(a) - order(b));
   return (
     <div className="hand" style={{ ["--n" as any]: n }}>
@@ -194,7 +204,7 @@ export const Hand = memo(function Hand(props: {
           return (
             <div
               key={c.id}
-              className={`hand-slot ${sel ? "sel" : ""}`}
+              className={`hand-slot ${sel ? "sel" : ""} ${held === c.id ? "held" : ""}`}
               style={{ ["--rot" as any]: `${rot}deg`, ["--lift" as any]: `${lift}px`, zIndex: sel ? 50 : i }}
               onPointerMove={(e) => {
                 if (e.pointerType !== "mouse") return;
@@ -211,21 +221,51 @@ export const Hand = memo(function Hand(props: {
                 e.currentTarget.style.setProperty("--ty", "0deg");
               }}
             >
-              <CardView
-                card={c}
-                rules={props.rules}
-                className="hand-card"
-                selected={sel}
-                dim={!props.selectable || !!props.blocked?.has(c.id)}
-                onClick={
-                  props.selectable
-                    ? props.blocked?.has(c.id)
-                      ? () => props.onBlocked?.(c.id)
-                      : () => (sel && props.selected.length === 1 ? props.onPlay(c.id) : props.onSelect(c.id))
-                    : undefined
-                }
-                enterFrom={props.newIds.has(c.id) ? "deck" : null}
-              />
+              <motion.div
+                className="drag-wrap"
+                drag={!!props.onDrop && props.selectable && !props.blocked?.has(c.id)}
+                dragSnapToOrigin
+                dragMomentum={false}
+                dragElastic={0.6}
+                whileDrag={{ scale: 1.1, rotate: -2 }}
+                onDragStart={() => {
+                  dragged.current = true;
+                  setHeld(c.id);
+                  document.body.classList.add("card-held");
+                }}
+                onDrag={(e) => {
+                  const pe = e as PointerEvent;
+                  document.body.classList.toggle("card-over-field", onField(pe.clientX, pe.clientY));
+                }}
+                onDragEnd={(e) => {
+                  const pe = e as PointerEvent;
+                  const ok = onField(pe.clientX, pe.clientY);
+                  document.body.classList.remove("card-held", "card-over-field");
+                  setHeld(null);
+                  if (ok) props.onDrop?.(c.id);
+                  setTimeout(() => (dragged.current = false), 60);
+                }}
+              >
+                <CardView
+                  card={c}
+                  rules={props.rules}
+                  className="hand-card"
+                  selected={sel}
+                  dim={!props.selectable || !!props.blocked?.has(c.id)}
+                  onClick={
+                    props.selectable
+                      ? props.blocked?.has(c.id)
+                        ? () => props.onBlocked?.(c.id)
+                        : () => {
+                            if (dragged.current) return;
+                            if (sel && props.selected.length === 1) props.onPlay(c.id);
+                            else props.onSelect(c.id);
+                          }
+                      : undefined
+                  }
+                  enterFrom={props.newIds.has(c.id) ? "deck" : null}
+                />
+              </motion.div>
             </div>
           );
         })}
