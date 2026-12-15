@@ -45,7 +45,11 @@ export function loadProfile(): Profile {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const { defaultRules: _old, ...saved } = JSON.parse(raw);
-      return { ...defaultProfile(), ...saved };
+      const p: Profile = { ...defaultProfile(), ...saved };
+      // Commands earned under the old road of the tale.
+      const earned: [string, CommandId][] = [["c1", "siege"], ["c2", "felling"], ["c6", "seal"]];
+      for (const [ch, c] of earned) if (p.campaign.includes(ch) && !p.commands.includes(c)) p.commands = [...p.commands, c];
+      return p;
     }
   } catch {
     /* storage unavailable */

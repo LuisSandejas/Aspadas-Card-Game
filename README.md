@@ -25,7 +25,7 @@ Progress (rank, XP, medals, unlocked Commands, daily streak) is saved in the bro
 - Each general holds 10 cards. On your turn, **deploy** one card, use your general's once-per-match **Command**, or **pass**. Passing is permanent for the round.
 - When everyone has passed, the side with the most power wins the round. **A tie is a loss for both.** Win two rounds to win the match.
 - Numbered cards trigger their suit: Oros deploys another card or hires one from the Draw Pile; Copas blesses (protects and doubles); Libros studies the Draw Pile; Bastos stuns an enemy card to 1 power.
-- Jack = Babaylan (raise a card from your discard), Queen = Dayang (strike down an enemy card), King = Datu (call forth any suit), Ace = Espiya (goes to the enemy's side; you draw 2), Joker = Sunog (everyone must commit cards with no abilities).
+- Jack = Babaylan (raise a card from your discard), Queen = Dayang (strike down an enemy card), King = Datu (call forth any suit), Ace = Espiya (goes to the enemy's side; you draw 2; only one per general each round), Joker = Sunog (everyone must commit cards with no abilities).
 
 The full rules are in the in-game Codex. The game plays one ruleset, the **War Council**, tuned from the original paper rules by simulation; see [DESIGN.md](DESIGN.md) for what changed and why. The paper rules survive only in `sim/legacy.ts`, as the baseline the simulator measures against.
 

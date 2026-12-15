@@ -10,7 +10,7 @@ import { type Card, type Suit, createDeck, isNumbered, kindOf } from "../engine/
 import { basePower } from "../engine/rules";
 import {
   type Action, type GameState, type Target, HIDDEN, applyMut, canCommand, cloneState,
-  enemyTeam, findField, legalActions, powerOf, teamPower, teamSeats,
+  canDeploy, enemyTeam, findField, legalActions, powerOf, teamPower, teamSeats,
 } from "../engine/game";
 
 export type Level = "recruit" | "veteran" | "warlord";
@@ -124,6 +124,19 @@ function commandValue(ctx: Ctx): { imm: number; cards: number } {
       gains.sort((a, b) => b - a);
       return { imm: (gains[0] ?? 0) + (gains[1] ?? 0) + (gains[2] ?? 0), cards: s.draw.length ? 1 : 0 };
     }
+    case "felling": {
+      const g: number[] = [];
+      for (const q of teamSeats(s, enemyTeam(ctx.team)))
+        for (const fc of q.field) if (!fc.prot && kindOf(fc.card) !== "ace") g.push(powerOf(fc, s.rules));
+      g.sort((a, b) => b - a);
+      return { imm: g[0] ?? 0, cards: Math.min(2, s.draw.length) };
+    }
+    case "seal": {
+      let best = 0;
+      for (const q of teamSeats(s, enemyTeam(ctx.team)))
+        for (const fc of q.field) if (!fc.prot && kindOf(fc.card) !== "ace") best = Math.max(best, powerOf(fc, s.rules));
+      return { imm: best * 2, cards: s.draw.length ? 1 : 0 };
+    }
     case "sanctuary": {
       let v = 0;
       for (const q of teamSeats(s, ctx.team))
@@ -183,6 +196,8 @@ export const DEFAULT_PARAMS: Params = {
 
 let ACTIVE: Params = DEFAULT_PARAMS;
 
+const TEMPO_HOLD = 0.7;
+
 function phaseOf(ctx: Ctx, sit: ReturnType<typeof situation>): "early" | "must" | "final" {
   const s = ctx.s;
   if (s.round >= s.rules.maxRounds || (sit.myWins >= 1 && sit.opWins >= 1)) return "final";
@@ -198,14 +213,17 @@ function candidates(ctx: Ctx, includeCommand: boolean): Candidate[] {
   const ph = phaseOf(ctx, sit);
   const holdW = ph === "final" ? P.holdFinal : ph === "must" ? P.holdMust : P.holdEarly;
   const cardW = ph === "final" ? P.cardFinal : P.cardW;
-  const out: Candidate[] = p.hand.map((c) => {
+  const out: Candidate[] = p.hand.filter((c) => canDeploy(s, ctx.seat, c)).map((c) => {
     const v = playValue(ctx, c);
     const score = v.imm + v.cards * cardW - holdW * holdValue(c, s) + (ctx.noise ? (ctx.rnd() - 0.5) * ctx.noise : 0);
     return { a: { type: "play", id: c.id }, score, imm: v.imm, cards: v.cards, card: c };
   });
   if (includeCommand && canCommand(s, ctx.seat)) {
     const v = commandValue(ctx);
-    const reserve = ph === "final" ? 0 : ph === "must" ? P.cmdReserve / 2 : P.cmdReserve;
+    // Commands that only bend the present battle are worth far more in the deciding round.
+    const tempo = p.command === "siege" || p.command === "felling" || p.command === "seal";
+    const K = +(globalThis as any).process?.env?.CMD_K || TEMPO_HOLD;
+    const reserve = ph === "final" ? 0 : (ph === "must" ? P.cmdReserve / 2 : P.cmdReserve) + (tempo ? v.imm * (ph === "must" ? K / 2 : K) : 0);
     out.push({ a: { type: "command" }, score: v.imm + v.cards * cardW - reserve, imm: v.imm, cards: v.cards });
   }
   return out.sort((a, b) => b.score - a.score);
@@ -299,8 +317,9 @@ function decide(ctx: Ctx, level: Level): Action {
       }
       const want = turnPolicy(ctx, level);
       if (want.type === "play") return want;
-      if (d.optional) return { type: "skip" };
-      const cheapest = p.hand.slice().sort((a, b) => holdValue(a, s) - holdValue(b, s))[0];
+      const ok = p.hand.filter((c) => canDeploy(s, ctx.seat, c));
+      if (d.optional || !ok.length) return { type: "skip" };
+      const cheapest = ok.sort((a, b) => holdValue(a, s) - holdValue(b, s))[0];
       return { type: "play", id: cheapest.id };
     }
     case "protect": {

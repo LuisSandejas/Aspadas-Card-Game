@@ -4,6 +4,7 @@
 //                   (as host) remote seats over the network
 //   • RemoteMatch — a guest's mirror of a match hosted elsewhere
 // ─────────────────────────────────────────────────────────────────────────────
+import { PACE_FACTOR, getPace } from "./pace";
 import type { Action, GameState } from "../engine/game";
 import { apply, newGame, viewFor, IllegalAction } from "../engine/game";
 import { RULESETS, type Ruleset } from "../engine/rules";
@@ -213,8 +214,15 @@ export class LocalMatch implements MatchClient {
     const ctl = this.meta.seats[seat].ctl as { kind: "ai"; level: Level };
     const d = this.s.pending!;
     const big = d.kind === "turn";
-    const roundJustStarted = this.s.log.length > 0 && this.s.log[this.s.log.length - 1].type === "roundStart";
-    const delay = (big ? 900 + Math.random() * 700 : 650) + (roundJustStarted ? 1600 : 0);
+    const last = this.s.log[this.s.log.length - 1];
+    const roundJustStarted = !!last && last.type === "roundStart";
+    // Let the eye follow: a full turn takes its time, a follow up choice (a
+    // target, a hire) a little less, and a table of four moves slower still
+    // because three generals may act before you.
+    const many = this.meta.seats.length > 2 ? 1.25 : 1;
+    const afterOther = !!last && last.seat !== undefined && last.seat !== seat && !roundJustStarted ? 350 : 0;
+    const base = (big ? 1500 + Math.random() * 700 : 1050) * many + afterOther;
+    const delay = base * PACE_FACTOR[getPace()] + (roundJustStarted ? 1900 : 0);
     const n = this.s.n;
     const started = performance.now();
     const run = async () => {

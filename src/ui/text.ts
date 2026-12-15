@@ -24,7 +24,7 @@ export function abilityText(c: Card, r: Ruleset): string {
     case "numbered":
       return suitText(c.suit as "O", r);
     case "ace":
-      return `Slipped into the enemy camp, where it lends them ${r.power.A}. You draw ${r.spyDraw} cards.`;
+      return `Slipped into the enemy camp, where it lends them ${r.power.A}. You draw ${r.spyDraw} cards.${r.spyPerRound ? " But a general may send only one Espiya in a round." : ""}`;
     case "joker":
       return r.jokerSelf === 2
         ? "Every general must send 2 cards from hand into the field. No powers awaken."

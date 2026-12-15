@@ -45,6 +45,10 @@ export interface Ruleset {
   openerSkipsDraw: boolean | "ifWon";
   /** Round draw goes only to the side that lost the previous round (both on a tie). */
   drawLoserOnly: boolean;
+  /** Espiyas a general may send from hand in one round (0 = no limit). */
+  spyPerRound?: number;
+  /** At a round's end, hands above this many cards are cut down, weakest first (0 = no limit). */
+  handCap?: number;
 }
 
 // The tuned ruleset — values chosen from simulator sweeps (see DESIGN.md).
@@ -71,6 +75,7 @@ export const WAR: Ruleset = {
   secondMuster: 0,
   openerSkipsDraw: false,
   drawLoserOnly: false,
+  spyPerRound: 1,
 };
 
 export const RULESETS: Record<string, Ruleset> = { war: WAR };

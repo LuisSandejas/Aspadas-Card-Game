@@ -1,6 +1,6 @@
 // Top-level app: screens, match setup, rewards and progression.
 import { AnimatePresence } from "framer-motion";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { CAMPAIGN, GENERALS, PLAYER_PORTRAITS, type Chapter } from "../data/story";
 import { dailySeed, loadProfile, saveProfile, today, type Profile } from "../data/progress";
 import { LocalMatch, type MatchClient, type MatchMeta, type SeatInfo } from "../game/match";
@@ -303,13 +303,41 @@ export function App() {
 
   return (
     <CardSetProvider value={profile.cardSet ?? "kapuluan"}>
-      <div className={`app set-${profile.cardSet ?? "kapuluan"}`}>
-        <div className="app-bg" aria-hidden>
-          <AtlasImage variant="table" />
-        </div>
-        <div className="app-shade" aria-hidden />
-        <AnimatePresence mode="wait">{body}</AnimatePresence>
-      </div>
+      <PresenceGuard bodyKey={String((body as any)?.key ?? "")} cardSet={profile.cardSet ?? "kapuluan"}>
+        {body}
+      </PresenceGuard>
     </CardSetProvider>
+  );
+}
+
+// If a screen's leave animation ever fails to finish (a framer motion edge
+// case with cards that vanish mid way), the next screen would never appear and
+// the game would seem frozen. After a short grace, start afresh without it.
+function PresenceGuard({ bodyKey, cardSet, children }: { bodyKey: string; cardSet: string; children: ReactNode }) {
+  const [rescue, setRescue] = useState(0);
+  const waiting = useRef(false);
+  const prev = useRef(bodyKey);
+  useEffect(() => {
+    if (prev.current === bodyKey) return;
+    prev.current = bodyKey;
+    waiting.current = true;
+    const t = window.setTimeout(() => {
+      if (waiting.current) {
+        waiting.current = false;
+        setRescue((r) => r + 1);
+      }
+    }, 1800);
+    return () => window.clearTimeout(t);
+  }, [bodyKey]);
+  return (
+    <div className={`app set-${cardSet}`}>
+      <div className="app-bg" aria-hidden>
+        <AtlasImage variant="table" />
+      </div>
+      <div className="app-shade" aria-hidden />
+      <AnimatePresence key={rescue} mode="wait" onExitComplete={() => (waiting.current = false)}>
+        {children}
+      </AnimatePresence>
+    </div>
   );
 }

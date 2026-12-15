@@ -70,7 +70,7 @@ export const GENERALS: Record<string, General> = {
     title: "Thunder of the Molave Wood",
     house: "The Clubs of the Black Forest",
     suit: "B",
-    command: "siege",
+    command: "felling",
     portrait: { skin: "#8d5b3c", hair: "#16100c", headwear: "putong", tattoo: true, earrings: true, longHair: true, robe: "#8e2a1e", trim: "#d8a84a" },
     bio: "A woodcutter who rose to be the red turbaned champion of the hill folk. His warriors bear clubs of hardwood, for steel, he says, is for those who can afford to miss.",
     lines: {
@@ -142,7 +142,7 @@ export const GENERALS: Record<string, General> = {
     title: "The Pale Regent",
     house: "The Throne of Castoria",
     suit: "X",
-    command: "siege",
+    command: "seal",
     portrait: { skin: "#d8d2c8", hair: "#ece8df", headwear: "crown", longHair: true, robe: "#1d1a22", trim: "#c9a24a", eyes: "#b31d1d" },
     bio: "Regent of the far empire, who rules the islands from behind the walls of his stone city. He plays every hand as though the deck were his own, and perhaps it is.",
     lines: {
@@ -177,6 +177,7 @@ export const CAMPAIGN: Chapter[] = [
   {
     id: "c1", num: "I", title: "Smoke upon the Shore", place: "Bantayan of Linde", x: 16, y: 74,
     foe: "garza", level: "recruit",
+    unlocks: "siege",
     intro: [
       "Hear me, traveler. Here lies the Periphery, the ragged edge of the empire, where the maps run out of names and the islands begin.",
       "You come to the old stone watchtower with a borrowed banca, a sealed letter and a deck of fifty four cards.",
@@ -192,7 +193,7 @@ export const CAMPAIGN: Chapter[] = [
       "His clubs have broken three hosts that sought to pass. His toll is simple: best him, or turn back.",
     ],
     outro: "Kidlat laughs until the trees shake. \u201cTake the road, little one. Take my warriors too.\u201d",
-    unlocks: "siege",
+    unlocks: "felling",
   },
   {
     id: "c3", num: "III", title: "Gold Has No Banner", place: "Puerto Aureo", x: 58, y: 70,
@@ -227,6 +228,7 @@ export const CAMPAIGN: Chapter[] = [
   {
     id: "c6", num: "VI", title: "The Pale Throne", place: "The Walled City", x: 82, y: 14,
     foe: "sombra", level: "warlord", foeBonus: 1,
+    unlocks: "seal",
     intro: [
       "The bells of the walled city have not rung in ten years. Tonight they ring for you.",
       "In the hall of the throne the Pale Regent waits with a fresh deck, a crown that is not his, and one card more hidden in his sleeve.",

@@ -45,19 +45,37 @@ Suit strength was also uneven. Oros (forced extra deployment) lost games for its
 | Bastos can stun Royals | a counter to the Officer and Commander |
 | Joker: your foes commit 2 cards, you commit 1 | makes the Joker a real weapon rather than mutual destruction |
 | Spy draws 2 | as written; it is the release valve for card economy |
+| **One Espiya per general each round** | ends the "throw every spy in round 1" line (see below) |
 
 **Final War Council:** luck **52.3%**, opener **52.4%**, 3-round matches **51.9%**, close rounds 29.0%, stalemates 3.3%. The deal still matters a little, which keeps the game exciting, but decisions now decide most games. Half of all matches go to a tense decider.
 
-### Commands (Veteran mirror, n = 9,000)
+### Commands (Veteran against Veteran, each Command against the other five, n = 3,000; `npx tsx sim/commands.ts`)
 
-| Command | win rate |
-|---|---|
-| Royal Tribute (Oros) | 50.5% |
-| The Archives (Libros) | 52.1% |
-| Sanctuary (Copas) | 47.5% |
-| Siege Volley (Bastos) | 44.8% |
+| Command | general | win rate |
+|---|---|---|
+| Tribute of Gold (Oros) | Dayang Ysabel | 49.1% |
+| The Old Scrolls (Libros) | Lakambini Ines | 52.0% |
+| Sanctuary (Copas) | Apo Liwayway | 46.1% |
+| Rain of Arrows (Bastos) | Kapitan Garza | 45.9% |
+| Fell the Molave (Bastos) | Bagani Kidlat | 56.8% |
+| The Regent's Seal (Oros) | Gobernador Sombra | 49.2% |
+
+Kidlat and Sombra once shared Rain of Arrows with Garza, so half the generals played alike. Each now has a Command of their own. Fell the Molave was first "draw 1, cut down 1" (43%), then "draw 1, cut down 2" (43%), and only "draw 2, cut down 1" brought it level: in this game a card in hand is worth more than a blow struck. The AI now also holds the Commands that only bend the present battle (Rain of Arrows, Fell the Molave, the Seal) for the deciding rounds instead of firing them in round 1.
 
 Siege was buffed twice: it now draws a card and stuns up to 3, including Royals. Its remaining shortfall is mostly an AI artefact, because the heuristic fires it early instead of holding it for a stacked enemy board. Human players who time it well should find it strong. A general with a Command beats one without about 73% of the time (The Archives, tested), so in War Council every general carries one.
+
+### The Espiya dump
+
+Players found a line: send every Espiya in round 1, give that round away, and win rounds 2 and 3 on a fatter hand. `sim/spies.ts` plays that line against the Veteran (4,000 deals, same deals both ways):
+
+| rule | holder of 2+ Espiyas, normal play | same holder, dumping | overall luck |
+|---|---|---|---|
+| as it stood | 65.2% | 60.7% | 52.6% |
+| **one Espiya per round** | **55.9%** | **50.3%** | 55.0% |
+| hand limit of 10 at round's end | 65.2% | 49.3% | |
+| Espiya draws only 1 | 46.6% | 39.5% | |
+
+A hand of spies was simply too strong, dumped or not. One Espiya a round brings it back near even while keeping spies worth holding. The hand limit stopped the dump but left spies just as strong, and drawing 1 made them dead cards. Stalemates also fell from 3.1% to 1.8%.
 
 ### Things tried and rejected
 

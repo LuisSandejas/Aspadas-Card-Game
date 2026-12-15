@@ -3,7 +3,7 @@
 // src/data/story.ts — this file is pure mechanics.
 import type { Suit } from "./cards";
 
-export type CommandId = "tribute" | "sanctuary" | "archives" | "siege";
+export type CommandId = "tribute" | "sanctuary" | "archives" | "siege" | "felling" | "seal";
 
 export interface CommandDef {
   id: CommandId;
@@ -36,5 +36,17 @@ export const COMMANDS: Record<CommandId, CommandDef> = {
     suit: "B",
     name: "Rain of Arrows",
     text: "Draw 1 card, then stun as many as 3 enemy cards, Numbered or Royal.",
+  },
+  felling: {
+    id: "felling",
+    suit: "B",
+    name: "Fell the Molave",
+    text: "Draw 2 cards, then cut down one enemy card that bears no shield, Numbered or Royal, and send it to their discard.",
+  },
+  seal: {
+    id: "seal",
+    suit: "O",
+    name: "The Regent's Seal",
+    text: "Draw 1 card, then seize the mightiest enemy card that bears no shield and bring it over to your side, power and all.",
   },
 };

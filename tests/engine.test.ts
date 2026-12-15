@@ -28,6 +28,19 @@ function rig(rules: Ruleset, h0: string[], h1: string[], drawTop: string[] = [])
   return s;
 }
 
+// ── one Espiya a round (War Council) ──
+{
+  let s = rig(WAR, ["OA", "CA", "L5"], ["C10", "B9", "O2"]);
+  s = apply(s, 0, { type: "play", id: "OA" });
+  check("espiya drew two", s.seats[0].hand.length === 4);
+  s = apply(s, 1, { type: "play", id: "O2" });
+  if (s.pending?.kind === "extra") s = apply(s, 1, { type: "skip" });
+  check("second espiya not offered", !legalActions(s).some((a) => a.type === "play" && a.id === "CA"));
+  let threw = false;
+  try { apply(s, 0, { type: "play", id: "CA" }); } catch { threw = true; }
+  check("second espiya refused", threw);
+}
+
 // ── scripted rules ──
 {
   let s = rig(CLASSIC, ["B9", "O2", "L5"], ["C10", "K".replace("K", "OK")]);

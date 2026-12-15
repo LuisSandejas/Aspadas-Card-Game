@@ -33,6 +33,8 @@ export interface Seat {
   hand: Card[];
   field: FieldCard[];
   passed: boolean;
+  /** Espiyas sent from hand this round. */
+  spies?: number;
 }
 
 export interface TeamState {
@@ -58,6 +60,7 @@ export type Effect =
   | { t: "joker"; seat: number }
   | { t: "conscriptNext" }
   | { t: "siege"; seat: number; left: number }
+  | { t: "fell"; seat: number; left: number }
   | { t: "study"; seat: number; n: number }
   | { t: "extra"; seat: number; optional: boolean }
   | { t: "hireTop"; seat: number }
@@ -211,6 +214,12 @@ export function canCommand(s: GameState, seat: number): boolean {
   return true;
 }
 
+/** May this card leave the hand now? (The Espiya limit is the only bar.) */
+export function canDeploy(s: GameState, seat: number, c: Card): boolean {
+  const lim = s.rules.spyPerRound ?? 0;
+  return !(lim > 0 && kindOf(c) === "ace" && (s.seats[seat].spies ?? 0) >= lim);
+}
+
 function stunTargets(s: GameState, seat: number): Target[] {
   const out: Target[] = [];
   for (const p of teamSeats(s, enemyTeam(s.seats[seat].team)))
@@ -232,6 +241,10 @@ function banishTargets(s: GameState, seat: number): Target[] {
   for (const p of teamSeats(s, enemyTeam(s.seats[seat].team)))
     for (const fc of p.field) if (!fc.prot) out.push({ seat: p.seat, id: fc.card.id });
   return out;
+}
+
+function fellTargets(s: GameState, seat: number): Target[] {
+  return banishTargets(s, seat).filter((x) => kindOf(findField(s, x)!.card) !== "ace");
 }
 
 export function findField(s: GameState, t: Target): FieldCard | undefined {
@@ -268,7 +281,7 @@ function log(s: GameState, e: Omit<GameEvent, "n">) {
 // ── Core flow ───────────────────────────────────────────────────────────────
 function startRound(s: GameState) {
   s.phase = "play";
-  for (const p of s.seats) p.passed = false;
+  for (const p of s.seats) { p.passed = false; p.spies = 0; }
   if (s.round > 1 && s.rules.roundDraw > 0)
     for (const p of s.seats) {
       if (s.round === 2 && p.team === s.firstTeam &&
@@ -344,6 +357,7 @@ function deploy(s: GameState, seat: number, card: Card, conscript = false) {
   const p = s.seats[seat];
   const k = kindOf(card);
   if (k === "ace" && !conscript) {
+    p.spies = (p.spies ?? 0) + 1;
     // Spy: planted in the enemy camp (next enemy seat in turn order), then draw.
     const N = s.seats.length;
     let host = (seat + 1) % N;
@@ -425,6 +439,12 @@ function resolve(s: GameState, e: Effect) {
       s.conscript = null;
       return;
     }
+    case "fell": {
+      if (e.left <= 0) return;
+      const t = fellTargets(s, e.seat);
+      if (t.length) s.pending = { kind: "banish", seat: e.seat, targets: t, optional: false, then: { t: "fell", seat: e.seat, left: e.left - 1 } };
+      return;
+    }
     case "siege": {
       if (e.left <= 0) return;
       const t = stunTargets(s, e.seat);
@@ -493,6 +513,15 @@ function endRound(s: GameState) {
   }
   s.queue = [];
   s.pending = null;
+  const cap = s.rules.handCap ?? 0;
+  if (cap > 0)
+    for (const p of s.seats)
+      if (p.hand.length > cap) {
+        p.hand.sort((a, b) => basePower(b, s.rules) - basePower(a, s.rules));
+        const cut = p.hand.splice(cap);
+        s.teams[p.team].discard.push(...cut);
+        log(s, { type: "skip", seat: p.seat, text: `${p.name} cannot carry so many, and leaves ${cut.length} behind.` });
+      }
   const [w0, w1] = [s.teams[0].wins, s.teams[1].wins];
   if (w0 >= 2 || w1 >= 2 || s.round >= s.rules.maxRounds) {
     s.phase = "over";
@@ -555,6 +584,11 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
     case "turn": {
       s.pending = null;
       if (a.type === "play") {
+        const pre = p.hand.find((c) => c.id === a.id);
+        if (pre && !canDeploy(s, seat, pre)) {
+          s.pending = d;
+          throw new IllegalAction("only one Espiya may be sent each round");
+        }
         const card = takeFromHand(p, a.id);
         s.queue = [{ t: "endTurn", seat }];
         deploy(s, seat, card);
@@ -599,6 +633,25 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
             drawCards(s, seat, 1);
             s.queue.unshift({ t: "siege", seat, left: 3 });
             break;
+          case "felling": {
+            drawCards(s, seat, 2);
+            if (!fellTargets(s, seat).length) log(s, { type: "skip", seat, text: `The axes ring, but no foe stands within reach.` });
+            s.queue.unshift({ t: "fell", seat, left: 1 });
+            break;
+          }
+          case "seal": {
+            drawCards(s, seat, 1);
+            let best: { q: Seat; fc: FieldCard } | null = null;
+            for (const q of teamSeats(s, enemyTeam(p.team)))
+              for (const fc of q.field)
+                if (!fc.prot && kindOf(fc.card) !== "ace" && (!best || powerOf(fc, s.rules) > powerOf(best.fc, s.rules))) best = { q, fc };
+            if (best && powerOf(best.fc, s.rules) > 0) {
+              best.q.field.splice(best.q.field.indexOf(best.fc), 1);
+              p.field.push(best.fc);
+              log(s, { type: "banish", seat, ids: [best.fc.card.id], target: { seat, id: best.fc.card.id }, text: `By the Regent's seal, the ${cardName(best.fc.card)} of ${best.q.name} now kneels to ${p.name}.` });
+            } else log(s, { type: "skip", seat, text: `The seal is pressed, but there is nothing worth the taking.` });
+            break;
+          }
         }
       } else {
         s.pending = d;
@@ -608,10 +661,12 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
     }
     case "extra": {
       if (a.type === "skip") {
-        if (!d.optional && (p.hand.length || d.hire)) throw new IllegalAction("this deployment is mandatory");
+        if (!d.optional && (p.hand.some((c) => canDeploy(s, seat, c)) || d.hire)) throw new IllegalAction("this deployment is mandatory");
         s.pending = null;
         log(s, { type: "skip", seat, text: `${p.name} keeps the coin in the purse.` });
       } else if (a.type === "play") {
+        const pre = p.hand.find((c) => c.id === a.id);
+        if (pre && !canDeploy(s, seat, pre)) throw new IllegalAction("only one Espiya may be sent each round");
         const card = takeFromHand(p, a.id);
         s.pending = null;
         deploy(s, seat, card);
@@ -646,7 +701,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
       } else {
         owner.field = owner.field.filter((f) => f !== fc);
         s.teams[owner.team].discard.push(fc.card);
-        log(s, { type: "banish", seat, target: a.target, ids: [fc.card.id], text: `The Queen of ${p.name} strikes down the ${cardName(fc.card)} of ${owner.name}.` });
+        log(s, { type: "banish", seat, target: a.target, ids: [fc.card.id], text: d.then?.t === "fell" ? `The axes of ${p.name} bring down the ${cardName(fc.card)} of ${owner.name}.` : `The Queen of ${p.name} strikes down the ${cardName(fc.card)} of ${owner.name}.` });
       }
       if (d.then) s.queue.unshift(d.then);
       break;
@@ -703,15 +758,16 @@ export function legalActions(s: GameState): Action[] {
     case "muster":
       return [{ type: "muster", ids: [] }];
     case "turn": {
-      const out: Action[] = p.hand.map((c) => ({ type: "play", id: c.id }) as Action);
+      const out: Action[] = p.hand.filter((c) => canDeploy(s, d.seat, c)).map((c) => ({ type: "play", id: c.id }) as Action);
       out.push({ type: "pass" });
       if (canCommand(s, d.seat)) out.push({ type: "command" });
       return out;
     }
     case "extra": {
-      const out: Action[] = p.hand.map((c) => ({ type: "play", id: c.id }) as Action);
+      const ok = p.hand.filter((c) => canDeploy(s, d.seat, c));
+      const out: Action[] = ok.map((c) => ({ type: "play", id: c.id }) as Action);
       if (d.hire && s.draw.length) out.push({ type: "hire" });
-      if (d.optional || !p.hand.length) out.push({ type: "skip" });
+      if (d.optional || !ok.length) out.push({ type: "skip" });
       return out;
     }
     case "protect":

@@ -496,6 +496,11 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
 
 /* prompt */
 .dock-right { align-self: center; position: relative; z-index: 70; }
+.herald { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; position: absolute; right: 0; bottom: calc(100% + 10px); width: min(300px, 22vw); pointer-events: none; }
+.herald li { font: italic 14px/1.3 var(--fell); color: rgba(240,226,196,.62); padding: 3px 9px 3px 10px; border-left: 2px solid rgba(212,169,72,.25); background: rgba(16,10,6,.55); border-radius: 0 6px 6px 0; overflow: hidden; }
+.herald li.theirs { border-left-color: rgba(178,52,38,.55); }
+.herald li.ours { border-left-color: rgba(212,169,72,.6); }
+.herald li.now { color: var(--parch); background: rgba(24,14,8,.82); font-size: 15px; }
 .prompt { padding: 10px 14px; border-radius: 10px; color: var(--ink); background: var(--parch) var(--tex-parchment); background-size: 400px; box-shadow: 0 10px 28px rgba(0,0,0,.55), inset 0 0 30px rgba(120,80,30,.25); }
 .prompt h3 { margin: 0; font: 400 20px var(--display); letter-spacing: .01em; color: #4a2a12; }
 .prompt p { margin: 2px 0 8px; font-size: 15px; line-height: 1.3; }
@@ -616,6 +621,7 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
   .dock { grid-template-columns: auto 1fr; }
   .dock-right { max-width: none; }
   .prompt { padding: 6px 10px; }
+  .herald { display: none; }
   .prompt p { display: none; }
   .prompt h3 { font-size: 14px; }
   .prompt-btns { margin-top: 4px; }

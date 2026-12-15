@@ -2,7 +2,7 @@
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type Card, cardFromId, cardName } from "../engine/cards";
-import { type Action, type GameState, type Target, HIDDEN, powerOf, teamPower } from "../engine/game";
+import { type Action, type GameState, type Target, HIDDEN, canDeploy, powerOf, teamPower } from "../engine/game";
 import { rulesOf, type MatchClient } from "../game/match";
 import { GENERALS, TIPS } from "../data/story";
 import { AtlasImage } from "./art/AtlasImage";
@@ -231,6 +231,14 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
     else if (handMode === "multi")
       setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < multiMax ? [...s, id] : multiMax === 1 ? [id] : s));
   };
+  const blocked = useMemo(
+    () => new Set(handMode === "play" ? view.seats[me].hand.filter((c) => !canDeploy(view, me, c)).map((c) => c.id) : []),
+    [handMode, view, me],
+  );
+  const onBlocked = () => {
+    audio.play("error");
+    push("One Espiya is all a general may send in a round. Keep this one for the next.", "info");
+  };
   const onPlay = (id: string) => {
     if (handMode === "play") act({ type: "play", id });
     else onSelect(id);
@@ -258,6 +266,12 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
   const theirP = tp[1 - myTeam];
   const prompt = mine ? promptFor(mine, view, selected, cardSet) : null;
   const waitingOn = d && !snap.myTurn ? view.seats[d.seat].name : null;
+  // The herald: the last few things done upon the field, so that a quick
+  // run of moves by other generals can still be followed.
+  const herald = useMemo(() => {
+    const SHOWN = new Set(["play", "spy", "hire", "stun", "protect", "banish", "pass", "autopass", "command", "recover", "decree", "conscript", "joker"]);
+    return view.log.filter((e) => SHOWN.has(e.type) && (e.priv === undefined || e.priv === me) && e.round === view.round).slice(-3);
+  }, [view.log, view.round, me]);
   const hint = hints && mine?.kind === "turn" ? coachHint(view, me) : null;
   const myHand = view.seats[me].hand.filter((c) => !c.id.startsWith(HIDDEN));
 
@@ -361,8 +375,26 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
             />
             {armed && <div className="armed-tip">Touch it once more to give the Command</div>}
           </div>
-          <Hand cards={myHand} rules={rules} selectable={!!handMode} selected={selected} onSelect={onSelect} onPlay={onPlay} newIds={fresh.hand} />
+          <Hand cards={myHand} rules={rules} selectable={!!handMode} selected={selected} onSelect={onSelect} onPlay={onPlay} newIds={fresh.hand} blocked={blocked} onBlocked={onBlocked} />
           <div className="dock-right">
+            {herald.length > 0 && view.seats.length > 2 && (
+              <ol className="herald" aria-live="polite">
+                <AnimatePresence initial={false}>
+                  {herald.map((e, i) => (
+                    <motion.li
+                      key={e.n}
+                      layout
+                      className={`${i === herald.length - 1 ? "now" : ""} ${e.seat !== undefined && view.seats[e.seat]?.team === myTeam ? "ours" : "theirs"}`}
+                      initial={{ opacity: 0, x: 14 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, height: 0 }}
+                    >
+                      {e.text}
+                    </motion.li>
+                  ))}
+                </AnimatePresence>
+              </ol>
+            )}
             <AnimatePresence mode="wait">
               {prompt ? (
                 <motion.div key={`${mine!.kind}`} className="prompt" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>

@@ -30,8 +30,11 @@ export function promptFor(d: Decision, v: GameState, selected: string[], set: Ca
       return { title: v.rules.copasBless ? "Copas: bestow a blessing" : "Copas: raise a shield", sub: "Choose one of your Numbered cards." };
     case "stun":
       return { title: v.conscript ? "Stun" : "Bastos: break their line", sub: "Choose an enemy card to stun, so that it falls to 1 power." };
-    case "banish":
+    case "banish": {
+      const last = v.log.slice().reverse().find((e) => e.seat === d.seat && (e.type === "command" || e.type === "play" || e.type === "hire"));
+      if (last?.type === "command") return { title: "Fell the Molave", sub: "Choose the enemy card your axes shall bring down." };
       return { title: `${R.Q} strikes`, sub: "Choose an unshielded enemy card to send to the discard pile." };
+    }
     case "study":
       return { title: "Libros: the scrolls", sub: "Keep one card, and the rest sink to the bottom of the Draw Pile." };
     case "recover":

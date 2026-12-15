@@ -50,13 +50,13 @@ export const CardView = memo(
     <motion.div
       ref={ref}
       layout={p.layout !== false}
-      layoutId={p.hidden ? undefined : p.card.id}
+      layoutId={p.hidden || p.layout === false ? undefined : p.card.id}
       data-cid={p.card.id}
       className={`cardv ${p.className ?? ""} ${p.target ? "is-target" : ""} ${p.selected ? "is-selected" : ""} ${p.dim ? "is-dim" : ""} ${p.onClick ? "is-click" : ""}`}
       style={p.style as any}
       initial={initial}
       animate={{ x: 0, y: 0, opacity: 1, rotateY: 0, scale: 1, rotate: 0 }}
-      exit={{ opacity: 0, scale: 0.7, filter: "blur(3px)", transition: { duration: 0.35 } }}
+      exit={p.layout === false ? undefined : { opacity: 0, scale: 0.7, filter: "blur(3px)", transition: { duration: 0.35 } }}
       transition={{ type: "spring", stiffness: 260, damping: 28, mass: 0.9 }}
       onPointerDown={start}
       onPointerUp={end}

@@ -177,6 +177,9 @@ export const Hand = memo(function Hand(props: {
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
   newIds: Set<string>;
+  /** Cards that may not leave the hand just now (a second Espiya in one round). */
+  blocked?: Set<string>;
+  onBlocked?: (id: string) => void;
 }) {
   const n = props.cards.length;
   const sorted = props.cards.slice().sort((a, b) => order(a) - order(b));
@@ -213,8 +216,14 @@ export const Hand = memo(function Hand(props: {
                 rules={props.rules}
                 className="hand-card"
                 selected={sel}
-                dim={!props.selectable}
-                onClick={props.selectable ? () => (sel && props.selected.length === 1 ? props.onPlay(c.id) : props.onSelect(c.id)) : undefined}
+                dim={!props.selectable || !!props.blocked?.has(c.id)}
+                onClick={
+                  props.selectable
+                    ? props.blocked?.has(c.id)
+                      ? () => props.onBlocked?.(c.id)
+                      : () => (sel && props.selected.length === 1 ? props.onPlay(c.id) : props.onSelect(c.id))
+                    : undefined
+                }
                 enterFrom={props.newIds.has(c.id) ? "deck" : null}
               />
             </div>

@@ -2,6 +2,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Btn, Screen, Seg } from "./common";
+import { type Pace, getPace, setPace } from "../../game/pace";
 import { CardView } from "../CardView";
 import { ZoomProvider } from "../zoom";
 import { Portrait } from "../art/Portrait";
@@ -34,7 +35,7 @@ const PAGES: { title: string; body: string; cards: string[]; extra?: Record<stri
   },
   {
     title: "Royals, spies and fire",
-    body: "The Jack raises the fallen. The Queen strikes a card from the field. The King decrees the power of any suit. The Ace is a spy, slipped into the enemy camp: they gain power, and you gain cards. And the Joker sets the land aflame, so that every general must cast cards into battle, and no power awakens.",
+    body: "The Jack raises the fallen. The Queen strikes a card from the field. The King decrees the power of any suit. The Ace is a spy, slipped into the enemy camp: they gain power, and you gain cards. Yet only one spy may be sent by each general in a round, so a hand full of spies cannot buy the war by throwing away the first battle. And the Joker sets the land aflame, so that every general must cast cards into battle, and no power awakens.",
     cards: ["CJ", "BQ", "OK", "LA", "X1"],
   },
   {
@@ -161,6 +162,8 @@ export function Settings({ profile, update, onBack }: { profile: Profile; update
         <section className="panel">
           <h3>Sound</h3>
           <SoundToggles />
+          <h3>Pace of the other generals</h3>
+          <PacePicker />
           <h3>Counsel during battle</h3>
           <Seg
             value={profile.hints ? 1 : 0}
@@ -293,5 +296,23 @@ export function Results({ reward, onAgain, onMenu, againLabel }: { reward: Rewar
         </div>
       </motion.div>
     </motion.div>
+  );
+}
+
+function PacePicker() {
+  const [pace, set] = useState<Pace>(getPace());
+  return (
+    <Seg
+      value={pace}
+      onChange={(v) => {
+        setPace(v);
+        set(v);
+      }}
+      options={[
+        { v: "swift", label: "Swift", title: "For those who know the game well" },
+        { v: "measured", label: "Measured", title: "Time enough to see each move" },
+        { v: "slow", label: "Unhurried", title: "Every move lingers upon the table" },
+      ]}
+    />
   );
 }
