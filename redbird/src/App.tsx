@@ -250,7 +250,7 @@ export function Backdrop() {
 function Credits() {
   return (
     <p className="credits">
-      Music: “Airport Lounge”, “Backbay Lounge”, “Bossa Antigua”, “Bass Walker”, “Cool Vibes”, “Hackbeat” and “Inspired” by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0. Sounds by Kenney (CC0). A fan-made campus game.
+      Sounds by Kenney (CC0). A fan-made campus game.
     </p>
   );
 }

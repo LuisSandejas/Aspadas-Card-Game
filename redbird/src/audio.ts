@@ -1,8 +1,7 @@
 // Sound for Red Bird Diaries.
 //
-// Music: Kevin MacLeod (incompetech.com), Creative Commons Attribution 4.0.
-//   Menu: "Airport Lounge". At the table: "Backbay Lounge", "Bossa Antigua",
-//   "Bass Walker", "Cool Vibes", "Hackbeat". Graduation: "Inspired".
+// No background music: the game plays to its sound effects alone. The music
+// player below stays switched off (and has no tracks) until a track is chosen.
 // Sounds: Kenney's Interface, Casino and RPG audio packs (CC0).
 
 export type Sfx =
@@ -64,6 +63,7 @@ class Audio2 {
     } catch {
       /* ignore */
     }
+    this.settings.music = false;
     if (typeof document !== "undefined")
       document.addEventListener("visibilitychange", () => {
         if (!this.ctx) return;
@@ -119,11 +119,9 @@ class Audio2 {
   }
 
   toggle(k: "music" | "sfx") {
+    if (k === "music") return; // no music to play
     this.settings[k] = !this.settings[k];
     this.applySettings();
-    if (k === "music") {
-      if (this.settings.music && !this.deck) this.next(true);
-    }
   }
 
   private load(name: string): Promise<AudioBuffer | null> {
