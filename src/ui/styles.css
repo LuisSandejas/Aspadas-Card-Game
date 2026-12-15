@@ -431,7 +431,8 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
 .hand-slot:hover { transform: perspective(700px) translateY(calc(var(--lift) - 30px)) rotate(0deg) scale(1.12) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform .2s ease-out; z-index: 60 !important; }
 .hand-slot:hover .hand-card::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: calc(var(--w) * .06); background: radial-gradient(circle at var(--gx, 50%) var(--gy, 30%), rgba(255,240,200,.35), transparent 55%); mix-blend-mode: soft-light; }
 .drag-wrap { touch-action: none; cursor: grab; }
-.hand-slot.held { z-index: 300 !important; transform: none !important; }
+.hand-slot.held { z-index: 300 !important; transform: translateY(calc(var(--lift) - 30px)) scale(1.12) !important; transition: none !important; }
+.hand-slot.held .hand-card::before { display: none; }
 .hand-slot.held .drag-wrap { cursor: grabbing; filter: drop-shadow(0 24px 30px rgba(0,0,0,.55)); }
 body.card-held .side.bottom { outline: 2px dashed rgba(230,200,140,.35); outline-offset: -6px; border-radius: 18px; transition: outline-color .15s, background .15s; }
 body.card-over-field .side.bottom { outline: 2px solid rgba(248,231,166,.85); background: radial-gradient(ellipse at 50% 70%, rgba(248,231,166,.12), transparent 70%); }

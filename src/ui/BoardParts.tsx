@@ -195,7 +195,9 @@ export const Hand = memo(function Hand(props: {
   const sorted = props.cards.slice().sort((a, b) => order(a) - order(b));
   return (
     <div className="hand" style={{ ["--n" as any]: n }}>
-      <AnimatePresence mode="popLayout">
+      {/* No exit animation here: a played card flies to the field through its layoutId,
+          and an exiting slot left behind (after a drag) would sit over the hand and eat clicks. */}
+      <>
         {sorted.map((c, i) => {
           const mid = (n - 1) / 2;
           const rot = n > 1 ? (i - mid) * Math.min(4, 28 / n) : 0;
@@ -206,6 +208,7 @@ export const Hand = memo(function Hand(props: {
               key={c.id}
               className={`hand-slot ${sel ? "sel" : ""} ${held === c.id ? "held" : ""}`}
               style={{ ["--rot" as any]: `${rot}deg`, ["--lift" as any]: `${lift}px`, zIndex: sel ? 50 : i }}
+              onPointerDownCapture={() => (dragged.current = false)}
               onPointerMove={(e) => {
                 if (e.pointerType !== "mouse") return;
                 const r = e.currentTarget.getBoundingClientRect();
@@ -227,9 +230,8 @@ export const Hand = memo(function Hand(props: {
                 dragSnapToOrigin
                 dragMomentum={false}
                 dragElastic={0.6}
-                whileDrag={{ scale: 1.1, rotate: -2 }}
+                whileDrag={{ scale: 1.03, rotate: -2 }}
                 onDragStart={() => {
-                  dragged.current = true;
                   setHeld(c.id);
                   document.body.classList.add("card-held");
                 }}
@@ -237,8 +239,10 @@ export const Hand = memo(function Hand(props: {
                   const pe = e as PointerEvent;
                   document.body.classList.toggle("card-over-field", onField(pe.clientX, pe.clientY));
                 }}
-                onDragEnd={(e) => {
+                onDragEnd={(e, info) => {
                   const pe = e as PointerEvent;
+                  // A wobble while clicking is still a click; only a real drag swallows it.
+                  dragged.current = Math.hypot(info.offset.x, info.offset.y) > 14;
                   const ok = onField(pe.clientX, pe.clientY);
                   document.body.classList.remove("card-held", "card-over-field");
                   setHeld(null);
@@ -269,7 +273,7 @@ export const Hand = memo(function Hand(props: {
             </div>
           );
         })}
-      </AnimatePresence>
+      </>
     </div>
   );
 });
