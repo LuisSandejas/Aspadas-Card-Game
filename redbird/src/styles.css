@@ -638,6 +638,13 @@ h4 {
 .card.tap {
   cursor: pointer;
 }
+.card:focus {
+  outline: none;
+}
+.card:focus-visible {
+  outline: 2px solid var(--gold2);
+  outline-offset: 2px;
+}
 .card:disabled {
   opacity: 1;
 }
@@ -1595,7 +1602,7 @@ h4 {
 }
 .cc:hover {
   z-index: 30;
-  transform: translateY(-6px);
+  transform: scale(1.12);
 }
 .z-mini .cc {
   top: calc(var(--i) * var(--cw) * 0.34);

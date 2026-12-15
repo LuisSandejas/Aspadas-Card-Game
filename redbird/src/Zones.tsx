@@ -54,7 +54,7 @@ export function BankStack({ s, p, size = "table", onOpen }: { s: GameState; p: n
   const total = t.reduce((a, c) => a + valueOf(s, c), 0);
   const shown = [...t].sort((a, b) => valueOf(s, b) - valueOf(s, a)).slice(0, 12);
   return (
-    <button className={`bank z-${size}`} onClick={onOpen} disabled={!onOpen} title="Bank (transcript)">
+    <button className={`bank z-${size}`} onClick={onOpen} disabled={!onOpen}>
       <div className="bank-head">
         <span>Bank</span>
         <b>{total} cr</b>

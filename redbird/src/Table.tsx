@@ -52,7 +52,6 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
   const [toast, setToast] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [fxBusy, setFxBusy] = useState(false);
-  const [hover, setHover] = useState<string | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [dropT, setDropT] = useState<string | null>(null);
   const dragging = useRef(false);
@@ -167,20 +166,13 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
       : null;
 
   const last = lastPlay(s, me);
-  const spotKey = hover ?? (drag ? s.deck[drag] : null) ?? last?.key ?? null;
+  const spotKey = last?.key ?? null;
   const handN = mine.hand.length;
 
   return (
     <div
       className={`table n${s.players.length} ${drag ? "dragging" : ""}`}
       onPointerDown={() => audio.unlock()}
-      onPointerOver={(e) => {
-        if (e.pointerType !== "mouse" || drag) return;
-        const el = (e.target as Element).closest("[data-k]");
-        const k = el && !el.closest(".spot") ? el.getAttribute("data-k") : null;
-        setHover(k);
-      }}
-      onPointerLeave={() => setHover(null)}
     >
       <div className="table-bg" />
       <header className="topbar">
@@ -315,13 +307,13 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
           </div>
 
           <div {...dz("play", "spot")}>
-            <div className="spot-label">{hover ? "Close-up" : drag ? "Drop here to play" : last ? last.caption : "Nothing played yet"}</div>
+            <div className="spot-label">{drag ? "Drop here to play" : last ? last.caption : "Nothing played yet"}</div>
             <AnimatePresence mode="popLayout">
               {spotKey ? (
                 <motion.button
-                  key={(hover ? "h" : "l") + spotKey}
+                  key={spotKey + (last?.caption ?? "")}
                   className="card spot-card"
-                  initial={{ opacity: 0, scale: 0.92, rotateY: hover ? 0 : 70 }}
+                  initial={{ opacity: 0, scale: 0.92, rotateY: 70 }}
                   animate={{ opacity: 1, scale: 1, rotateY: 0 }}
                   exit={{ opacity: 0, transition: { duration: 0.1 } }}
                   transition={{ type: "spring", stiffness: 260, damping: 24 }}

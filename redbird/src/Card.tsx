@@ -255,7 +255,8 @@ export function Card({
       className={`card ${small ? "small" : ""} ${selected ? "sel" : ""} ${dim ? "dim" : ""} ${onClick ? "tap" : ""} ${className}`}
       onClick={onClick}
       disabled={!onClick}
-      title={title ?? (k && DEFS[k] ? `${DEFS[k].code ? DEFS[k].code + " " : ""}${DEFS[k].name}` : undefined)}
+      title={title}
+      aria-label={k && DEFS[k] ? `${DEFS[k].code ? DEFS[k].code + " " : ""}${DEFS[k].name}` : undefined}
       initial={layout ? { opacity: 0, y: 24 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
