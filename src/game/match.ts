@@ -10,7 +10,7 @@ import { RULESETS, type Ruleset } from "../engine/rules";
 import type { CommandId } from "../engine/generals";
 import { chooseAction, makeRng, type Level } from "../ai/ai";
 import type { PortraitSpec } from "../data/story";
-import WarlordWorker from "../ai/worker?worker&inline";
+import WarlordWorker from "@warlord";
 
 export type SeatCtl = { kind: "local" } | { kind: "ai"; level: Level } | { kind: "remote"; peer: string };
 

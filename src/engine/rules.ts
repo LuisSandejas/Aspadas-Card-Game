@@ -1,7 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  Rulesets. "classic" is the tabletop rules exactly as written in the design
-//  doc. "war" is the tuned digital ruleset; every change is justified in
-//  DESIGN.md with numbers from the balance simulator (npm run sim).
+//  The War Council ruleset. Every value is justified in DESIGN.md with
+//  numbers from the balance simulator (npm run sim).
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Card } from "./cards";
 import { kindOf, tierOf } from "./cards";
@@ -48,36 +47,11 @@ export interface Ruleset {
   drawLoserOnly: boolean;
 }
 
-export const CLASSIC: Ruleset = {
-  id: "classic",
-  name: "Tabletop Classic",
-  blurb: "The rules exactly as played around Castorian campfires. No generals, no muster.",
-  handSize: 10,
-  muster: 0,
-  roundDraw: 0,
-  power: { t1: 1, t2: 2, t3: 4, J: 6, Q: 8, K: 10, A: 5, X: 0 },
-  orosOptional: false,
-  librosLook: 2,
-  spyDraw: 2,
-  opener: "coin",
-  commands: false,
-  maxRounds: 3,
-  orosHire: false,
-  copasBonus: 0,
-  copasBless: false,
-  bastosRoyals: false,
-  jokerSelf: 2,
-  secondBonus: 0,
-  secondMuster: 0,
-  openerSkipsDraw: false,
-  drawLoserOnly: false,
-};
-
 // The tuned ruleset — values chosen from simulator sweeps (see DESIGN.md).
 export const WAR: Ruleset = {
   id: "war",
   name: "War Council",
-  blurb: "The tuned digital ruleset: generals with Commands, a 2-card Muster, a fresh draw each round and a flatter power curve that rewards tactics over lucky deals.",
+  blurb: "Generals bearing Commands, a muster of two before the first round, a fresh card at each new round, and powers set so that cunning outweighs the luck of the deal.",
   handSize: 10,
   muster: 2,
   roundDraw: 1,
@@ -99,7 +73,7 @@ export const WAR: Ruleset = {
   drawLoserOnly: false,
 };
 
-export const RULESETS: Record<string, Ruleset> = { classic: CLASSIC, war: WAR };
+export const RULESETS: Record<string, Ruleset> = { war: WAR };
 
 export function basePower(c: Card, r: Ruleset): number {
   switch (kindOf(c)) {

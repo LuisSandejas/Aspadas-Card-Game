@@ -1,9 +1,9 @@
-// ─────────────────────────────────────────────────────────────────────────────
-//  STORY DATA — placeholder lore for "On The Periphery".
-//  Every name, line and chapter below is a stand-in written to fit the design
-//  doc (two Castorian armies, Hispanic suit identities). Replace freely with
-//  the canon characters: the game reads everything from this file.
-// ─────────────────────────────────────────────────────────────────────────────
+// Story data for "On The Periphery".
+// The Periphery is an island realm at the edge of the Castorian empire. Its
+// generals are drawn in homage to the peoples of the old Philippine islands:
+// the datu and the dayang, the bagani and the babaylan. Every name, line and
+// chapter here may be replaced with the canon tale; the game reads it all
+// from this file.
 import type { CommandId } from "../engine/generals";
 import type { Level } from "../ai/ai";
 import type { Suit } from "../engine/cards";
@@ -11,7 +11,13 @@ import type { Suit } from "../engine/cards";
 export interface PortraitSpec {
   skin: string;
   hair: string;
-  headwear: "crown" | "hood" | "helm" | "circlet" | "cap" | "veil" | "tricorn" | "none";
+  headwear: "crown" | "hood" | "helm" | "circlet" | "cap" | "veil" | "tricorn" | "none" | "putong" | "salakot" | "sampaguita" | "knot";
+  /** Gold ear ornaments, after the old plates. */
+  earrings?: boolean;
+  /** Pintados: tattoo lines at the neck and shoulders. */
+  tattoo?: boolean;
+  /** Gold kamagi chains at the throat. */
+  gold?: boolean;
   beard?: boolean;
   longHair?: boolean;
   scar?: boolean;
@@ -42,110 +48,110 @@ export interface General {
 export const GENERALS: Record<string, General> = {
   garza: {
     id: "garza",
-    name: "Benigno Garza",
-    title: "Captain of the Border Watch",
-    house: "The Periphery Garrison",
+    name: "Kapitan Tomas Garza",
+    title: "Keeper of the Bantayan",
+    house: "The Watch of the Southern Shore",
     suit: "B",
     command: "siege",
-    portrait: { skin: "#d9ab7e", hair: "#5b4a3c", headwear: "cap", beard: true, scar: true, robe: "#5a4a33", trim: "#9c7b4a" },
-    bio: "Thirty winters guarding a border nobody in the capital remembers. He drills recruits with a deck of cards and a bad temper.",
+    portrait: { skin: "#a8724c", hair: "#2a1d13", headwear: "putong", scar: true, earrings: true, robe: "#6b3a22", trim: "#c99a3e" },
+    bio: "Thirty monsoons has he kept the stone watchtower above the sea, lighting the fire whenever sails were sighted. He trains his young warriors with a worn deck of baraha and a short temper.",
     lines: {
-      intro: "So the capital sends a child to hold my wall. Sit. Deal. Let's see what they taught you.",
-      roundWin: ["Ha! The wall holds.", "Again, and slower this time."],
-      roundLose: ["Hm. Not bad, pup.", "You'll pay for that one."],
-      win: "Back to the barracks. Come find me when you've learned to count.",
-      lose: "…Fine. The wall is yours, Commander. Don't make me regret it.",
-      pass: ["I'll hold here.", "Your move, pup."],
+      intro: "So the lowlands send a child to hold my tower. Sit, then. Deal. Let us see what your elders taught you.",
+      roundWin: ["Ha! The tower stands.", "Again, and slower this time."],
+      roundLose: ["Hm. Not so poor a hand, young one.", "You shall pay for that."],
+      win: "Back to the shore with you. Return when you have learned to count.",
+      lose: "Well then. The tower is yours, anak. Do not make me rue the day.",
+      pass: ["I shall hold here.", "Your move, young one."],
     },
   },
   rodrigo: {
     id: "rodrigo",
-    name: "Rodrigo Ferrán",
-    title: "“El Leñador”, Marshal of the Clubs",
-    house: "House Bastos of the Bosque Negro",
+    name: "Bagani Kidlat",
+    title: "Thunder of the Molave Wood",
+    house: "The Clubs of the Black Forest",
     suit: "B",
     command: "siege",
-    portrait: { skin: "#c99467", hair: "#2e2018", headwear: "helm", beard: true, robe: "#3d5a32", trim: "#a38a4c" },
-    bio: "A woodcutter who became a warlord. His men carry oak clubs because steel, he says, is for people who can afford to miss.",
+    portrait: { skin: "#8d5b3c", hair: "#16100c", headwear: "putong", tattoo: true, earrings: true, longHair: true, robe: "#8e2a1e", trim: "#d8a84a" },
+    bio: "A woodcutter who rose to be the red turbaned champion of the hill folk. His warriors bear clubs of hardwood, for steel, he says, is for those who can afford to miss.",
     lines: {
-      intro: "The forest toll is paid in blood or in cards. I prefer cards — they bleed less on the table.",
-      roundWin: ["Timber!", "Another tree falls."],
-      roundLose: ["You swing well, for a city-born.", "Grrh. The oak bends, it does not break."],
+      intro: "The toll of the forest is paid in blood or in cards. I favour cards. They bleed less upon the mat.",
+      roundWin: ["The molave falls!", "Another tree comes down."],
+      roundLose: ["You swing well, for one born by the sea.", "The hardwood bends. It does not break."],
       win: "The forest keeps what it takes. Go home.",
-      lose: "Hah! Take the road, then. And take my axes with you — you'll need them.",
+      lose: "Ha! Take the road, then, and take my clubs with you. You shall have need of them.",
       pass: ["Let them come to the trees.", "Enough. I hold."],
     },
   },
   ysabel: {
     id: "ysabel",
-    name: "Ysabel de Marañón",
-    title: "The Gilded Marquesa",
-    house: "House Oros of Puerto Áureo",
+    name: "Dayang Ysabel Masagana",
+    title: "The Golden Lady of the Port",
+    house: "The Coin Houses of Puerto Aureo",
     suit: "O",
     command: "tribute",
-    portrait: { skin: "#f0cfaa", hair: "#9c4a22", headwear: "tricorn", longHair: true, robe: "#8a5a14", trim: "#e3c06a" },
-    bio: "Merchant-princess of the golden port. Every soldier has a price, she insists, and she has never once been wrong.",
+    portrait: { skin: "#c58e62", hair: "#1c1410", headwear: "knot", gold: true, earrings: true, longHair: true, robe: "#7a2a4a", trim: "#e3c06a" },
+    bio: "Daughter of traders who sailed to Champa and back, she wears her fortune in gold chains about her throat. Every sword has its price, she says, and she has never once been wrong.",
     lines: {
-      intro: "Darling, wars are won in ledgers. Let me show you how expensive you are.",
+      intro: "Dear one, wars are won in ledgers. Let me show you how costly you are.",
       roundWin: ["Bought and paid for.", "Gold never misses."],
-      roundLose: ["An investment. Nothing more.", "How… costly."],
-      win: "Charming. I'll send you an invoice.",
-      lose: "Well! You're worth more than I priced you. Shall we discuss terms?",
-      pass: ["I never overpay.", "The market will come to me."],
+      roundLose: ["A small outlay. Nothing more.", "How very costly."],
+      win: "Charming. I shall send you my reckoning.",
+      lose: "Well now! You are worth more than I weighed you. Shall we speak of terms?",
+      pass: ["I never pay too much.", "The market shall come to me."],
     },
   },
   ines: {
     id: "ines",
-    name: "Inés de la Torre",
-    title: "Keeper of the Archive",
-    house: "House Libros of Sapiencia",
+    name: "Lakambini Ines Malaya",
+    title: "Keeper of the Bamboo Scrolls",
+    house: "The Learned of Sapiencia",
     suit: "L",
     command: "archives",
-    portrait: { skin: "#e2bb92", hair: "#1e1a1f", headwear: "circlet", longHair: true, robe: "#22385e", trim: "#a7bfe6" },
-    bio: "She has read every battle ever fought in Castoria — twice. She plays as if she has already read this one.",
+    portrait: { skin: "#b98258", hair: "#1e1a1f", headwear: "sampaguita", earrings: true, longHair: true, robe: "#22385e", trim: "#a7bfe6" },
+    bio: "She has read every battle ever carved in the old script upon bamboo, and read each of them twice. She plays as though she has already read this one.",
     lines: {
-      intro: "I have catalogued four hundred and six ways this ends. Let us see which chapter you are.",
-      roundWin: ["As foretold.", "Footnote: you lost."],
-      roundLose: ["Interesting. An unrecorded variation.", "I shall have to revise."],
-      win: "Your defeat will be indexed under ‘predictable’.",
-      lose: "Remarkable. I will need a new shelf for you, Commander.",
+      intro: "I have written down four hundred and six ways this ends. Let us see which tale you are.",
+      roundWin: ["As it was written.", "A small note: you lost."],
+      roundLose: ["Curious. A tale not yet set down.", "I shall have to write anew."],
+      win: "Your defeat shall be filed beneath the word foreseen.",
+      lose: "Remarkable. I shall need a new bundle of bamboo for you.",
       pass: ["The rest is already written.", "I yield the page."],
     },
   },
   anselmo: {
     id: "anselmo",
-    name: "Fray Anselmo",
-    title: "The Chalice-Bearer",
-    house: "House Copas of San Cáliz",
+    name: "Apo Liwayway",
+    title: "The Babaylan of the Mountain",
+    house: "The Shrine upon Mount Makiling",
     suit: "C",
     command: "sanctuary",
-    portrait: { skin: "#d8a882", hair: "#cfc6b8", headwear: "hood", beard: true, robe: "#6e1a1c", trim: "#e6b45a" },
-    bio: "Warrior-abbot of the cliff monastery. He blesses his knights before battle and buries them after, and has never lost his faith in either.",
+    portrait: { skin: "#9a6544", hair: "#cfc6b8", headwear: "sampaguita", longHair: true, gold: true, robe: "#6e1a1c", trim: "#e6b45a" },
+    bio: "Healer and priestess of the high shrine, she blesses the warriors before the battle and mends them after, and has kept faith with both the living and the ancestors.",
     lines: {
-      intro: "Kneel if you wish, Commander. The chalice does not mind who drinks — only who spills.",
-      roundWin: ["Blessed are the steadfast.", "Faith endures."],
-      roundLose: ["A trial, and a fair one.", "I will pray for my knights."],
-      win: "Go in peace. Return in humility.",
-      lose: "The chalice passes to you. Carry it gently.",
-      pass: ["I keep vigil.", "We have done enough."],
+      intro: "Sit, child of the lowlands. The bowl does not mind who drinks from it. Only who spills.",
+      roundWin: ["Blessed are the steadfast.", "The ancestors endure."],
+      roundLose: ["A trial, and a fair one.", "I shall pray for my warriors."],
+      win: "Go in peace. Return with a humbler heart.",
+      lose: "The bowl passes to you. Carry it gently.",
+      pass: ["I keep my vigil.", "We have done enough."],
     },
   },
   sombra: {
     id: "sombra",
-    name: "Valdemar Sombra",
+    name: "Gobernador Valdemar Sombra",
     title: "The Pale Regent",
     house: "The Throne of Castoria",
     suit: "X",
     command: "siege",
     portrait: { skin: "#d8d2c8", hair: "#ece8df", headwear: "crown", longHair: true, robe: "#1d1a22", trim: "#c9a24a", eyes: "#b31d1d" },
-    bio: "Regent to a king nobody has seen in a decade. He plays every hand as if the deck belongs to him — and perhaps it does.",
+    bio: "Regent of the far empire, who rules the islands from behind the walls of his stone city. He plays every hand as though the deck were his own, and perhaps it is.",
     lines: {
-      intro: "The Periphery sends its champion. How quaint. Every card in that deck was printed with my seal.",
+      intro: "So the islands send their champion. How quaint. Every card in that deck was printed beneath my seal.",
       roundWin: ["Kneel.", "The crown remembers."],
-      roundLose: ["A spark. I have snuffed many.", "…Insolent."],
-      win: "Castoria thanks you for your service. Guards.",
-      lose: "Impossible. The cards… the cards were mine…",
-      pass: ["I have no need to hurry.", "Continue. Amuse me."],
+      roundLose: ["A spark. I have snuffed many.", "Insolence."],
+      win: "The empire thanks you for your service. Guards.",
+      lose: "Impossible. The cards. The cards were mine.",
+      pass: ["I have no need to hurry.", "Go on. Amuse me."],
     },
   },
 };
@@ -155,12 +161,11 @@ export interface Chapter {
   num: string;
   title: string;
   place: string;
-  /** position on the campaign map, 0–100 */
+  /** position on the campaign map, from 0 to 100 */
   x: number;
   y: number;
   foe: string;
   level: Level;
-  rules: "war" | "classic";
   /** Opponent bonus cards at the start (boss perk). */
   foeBonus?: number;
   intro: string[];
@@ -170,96 +175,96 @@ export interface Chapter {
 
 export const CAMPAIGN: Chapter[] = [
   {
-    id: "c1", num: "I", title: "Smoke on the Border", place: "Watchtower of Linde", x: 16, y: 74,
-    foe: "garza", level: "recruit", rules: "war",
+    id: "c1", num: "I", title: "Smoke upon the Shore", place: "Bantayan of Linde", x: 16, y: 74,
+    foe: "garza", level: "recruit",
     intro: [
-      "The Periphery — the ragged edge of Castoria, where maps run out of names.",
-      "You arrive at the old watchtower with a commission, a borrowed horse and a deck of fifty-four cards.",
-      "Captain Garza has held this wall for thirty winters. He will not hand it to you. You will have to take it.",
+      "Hear me, traveler. Here lies the Periphery, the ragged edge of the empire, where the maps run out of names and the islands begin.",
+      "You come to the old stone watchtower with a borrowed banca, a sealed letter and a deck of fifty four cards.",
+      "Kapitan Garza has kept this tower for thirty monsoons. He will not give it to you. You must take it.",
     ],
-    outro: "Garza grunts, slides his cards across the table and salutes. The Border Watch rides with you now.",
+    outro: "Garza grunts, slides his cards across the mat and raises his spear in salute. The Watch of the Shore sails with you now.",
   },
   {
-    id: "c2", num: "II", title: "The Woodsman's Toll", place: "Bosque Negro", x: 34, y: 52,
-    foe: "rodrigo", level: "veteran", rules: "war",
+    id: "c2", num: "II", title: "The Toll of the Wood", place: "The Molave Wood", x: 34, y: 52,
+    foe: "rodrigo", level: "veteran",
     intro: [
-      "The only road north runs through the Bosque Negro, and the Bosque Negro belongs to Rodrigo Ferrán.",
-      "His clubs have broken three armies that tried to pass. His toll is simple: beat him, or turn back.",
+      "The only road north winds through the Molave Wood, and the Molave Wood belongs to Bagani Kidlat.",
+      "His clubs have broken three hosts that sought to pass. His toll is simple: best him, or turn back.",
     ],
-    outro: "El Leñador laughs until the trees shake. ‘Take the road, Commander. Take my axes too.’",
+    outro: "Kidlat laughs until the trees shake. \u201cTake the road, little one. Take my warriors too.\u201d",
     unlocks: "siege",
   },
   {
-    id: "c3", num: "III", title: "Gold Has No Banner", place: "Puerto Áureo", x: 58, y: 70,
-    foe: "ysabel", level: "veteran", rules: "war",
+    id: "c3", num: "III", title: "Gold Has No Banner", place: "Puerto Aureo", x: 58, y: 70,
+    foe: "ysabel", level: "veteran",
     intro: [
-      "Puerto Áureo glitters on the bay — a city where loyalty is sold by the pound.",
-      "The Marquesa has hired half the mercenaries in Castoria. If you can't outbid her, you'll have to outplay her.",
+      "Puerto Aureo glitters upon the bay, a city of junks and outriggers where loyalty is sold by the weight.",
+      "The Dayang has hired half the swords of the islands. If you cannot outbid her, you must outplay her.",
     ],
-    outro: "Ysabel signs a contract in gold ink. Her treasury — and her mercenaries — are yours, for a reasonable fee.",
+    outro: "Ysabel seals a pact in golden ink. Her treasury and her hired swords are yours, for a fair price.",
     unlocks: "tribute",
   },
   {
-    id: "c4", num: "IV", title: "Ink and Iron", place: "The Archive of Sapiencia", x: 72, y: 40,
-    foe: "ines", level: "veteran", rules: "war",
+    id: "c4", num: "IV", title: "Ink and Iron", place: "Sapiencia", x: 72, y: 40,
+    foe: "ines", level: "veteran",
     intro: [
-      "In the white city of Sapiencia, the Archive keeps every secret in Castoria — including the Regent's.",
-      "Its Keeper will open the vaults to no one who cannot surprise her. No one has, in eleven years.",
+      "In the white city of Sapiencia, the Scroll House keeps every secret of the islands, even those of the Regent.",
+      "Its Keeper opens the vaults to none who cannot surprise her. None have, in eleven years.",
     ],
-    outro: "Inés closes her book. ‘Unrecorded,’ she murmurs, and hands you a key to the vaults.",
+    outro: "Ines closes her bundle of bamboo. \u201cNot yet written,\u201d she murmurs, and gives you the key to the vaults.",
     unlocks: "archives",
   },
   {
-    id: "c5", num: "V", title: "The Last Vigil", place: "Abbey of San Cáliz", x: 52, y: 22,
-    foe: "anselmo", level: "warlord", rules: "war",
+    id: "c5", num: "V", title: "The Last Vigil", place: "The Shrine of Makiling", x: 52, y: 22,
+    foe: "anselmo", level: "warlord",
     intro: [
-      "The cliff abbey guards the mountain pass to the capital. Its abbot guards the abbey.",
-      "Fray Anselmo does not hate you. He simply believes the Regent's peace is better than your war.",
+      "The mountain shrine guards the pass to the walled city. Its babaylan guards the shrine.",
+      "Apo Liwayway bears you no hatred. She only believes the Regent's peace is kinder than your war.",
     ],
-    outro: "The abbot pours two cups of wine and drinks one. ‘The pass is open. God help you on the other side.’",
+    outro: "The babaylan pours two cups of tuba and drinks one. \u201cThe pass is open. May the ancestors walk with you.\u201d",
     unlocks: "sanctuary",
   },
   {
-    id: "c6", num: "VI", title: "The Pale Throne", place: "Castoria, the Capital", x: 82, y: 14,
-    foe: "sombra", level: "warlord", rules: "war", foeBonus: 1,
+    id: "c6", num: "VI", title: "The Pale Throne", place: "The Walled City", x: 82, y: 14,
+    foe: "sombra", level: "warlord", foeBonus: 1,
     intro: [
-      "The capital's bells have not rung in ten years. Tonight they ring for you.",
-      "In the throne room the Pale Regent waits with a fresh deck, a crown that is not his, and an extra card up his sleeve.",
-      "Win, and the Periphery is no longer the edge of anything.",
+      "The bells of the walled city have not rung in ten years. Tonight they ring for you.",
+      "In the hall of the throne the Pale Regent waits with a fresh deck, a crown that is not his, and one card more hidden in his sleeve.",
+      "Win, and the Periphery shall no longer be the edge of anything.",
     ],
-    outro: "The crown rolls across the marble. Outside, for the first time in ten years, the bells ring for a new dawn.",
+    outro: "The crown rolls across the stone floor. Without, for the first time in ten years, the bells ring for a new dawn over the islands.",
   },
 ];
 
 export const PLAYER_PORTRAITS: PortraitSpec[] = [
-  { skin: "#e8c39b", hair: "#3b2618", headwear: "none", robe: "#5b1d1f", trim: "#d4a948" },
-  { skin: "#c58e62", hair: "#1c1410", headwear: "none", longHair: true, robe: "#22385e", trim: "#d4a948" },
-  { skin: "#8d5b3c", hair: "#16100c", headwear: "helm", robe: "#3d5a32", trim: "#d4a948" },
-  { skin: "#f0d2b4", hair: "#b8753a", headwear: "circlet", longHair: true, robe: "#6e4a10", trim: "#f3d78f" },
-  { skin: "#a8724c", hair: "#2a1d13", headwear: "hood", beard: true, robe: "#2b2a33", trim: "#c9a24a" },
-  { skin: "#e2b48a", hair: "#7a7268", headwear: "cap", beard: true, scar: true, robe: "#7b5333", trim: "#d4a948" },
+  { skin: "#b07a4f", hair: "#1c1410", headwear: "putong", earrings: true, robe: "#8e2a1e", trim: "#d4a948" },
+  { skin: "#c58e62", hair: "#1c1410", headwear: "knot", longHair: true, gold: true, robe: "#22385e", trim: "#d4a948" },
+  { skin: "#8d5b3c", hair: "#16100c", headwear: "salakot", tattoo: true, robe: "#3d5a32", trim: "#d4a948" },
+  { skin: "#d0a074", hair: "#2a1d13", headwear: "sampaguita", longHair: true, earrings: true, robe: "#6e4a10", trim: "#f3d78f" },
+  { skin: "#9a6544", hair: "#2a1d13", headwear: "putong", tattoo: true, earrings: true, robe: "#2b2a33", trim: "#c9a24a" },
+  { skin: "#b98258", hair: "#5a4a3c", headwear: "salakot", scar: true, robe: "#7b5333", trim: "#d4a948" },
 ];
 
 export const RANKS = [
-  { xp: 0, title: "Recruit" },
-  { xp: 100, title: "Sergeant" },
-  { xp: 300, title: "Lieutenant" },
-  { xp: 600, title: "Captain" },
-  { xp: 1000, title: "Colonel" },
-  { xp: 1600, title: "General" },
-  { xp: 2500, title: "Marshal" },
-  { xp: 4000, title: "Lord Protector" },
+  { xp: 0, title: "Timawa" },
+  { xp: 100, title: "Mandirigma" },
+  { xp: 300, title: "Bagani" },
+  { xp: 600, title: "Kapitan" },
+  { xp: 1000, title: "Maharlika" },
+  { xp: 1600, title: "Datu" },
+  { xp: 2500, title: "Rajah" },
+  { xp: 4000, title: "Lakan" },
 ];
 
 export const TIPS = [
-  "You keep your hand between rounds. Winning a round with one card fewer than your foe is often a victory in disguise.",
-  "Passing is permanent for the round — but a Joker can still drag a passed general back into the fire.",
-  "Spies give your opponent power now and you cards for later. Plant them in rounds you mean to lose.",
-  "A Copas Blessing doubles a card's power and makes it immune to Bastos and Officers. Bless your Knights.",
-  "Medics recover from your discard pile — including Spies the enemy planted on your side.",
-  "If your opponent passes ahead, you only need to beat them by one. Count before you commit.",
-  "A tie is a loss for both. There are no ties in war.",
-  "Oros can hire the top card of the Draw Pile — a free soldier that costs you nothing from your hand.",
-  "Kings can decree any suit. A King decreeing Bastos can stun an enemy Royal.",
-  "The Draw Pile is shared. Libros can bury the card your opponent was hoping for.",
+  "You keep your hand between rounds. To win a round with one card fewer than your foe is often a victory in disguise.",
+  "Once you pass, you are done for the round. Yet a Joker may still drag a resting general back into the fire.",
+  "An Ace gives your foe power now and gives you cards for later. Send them forth in rounds you mean to lose.",
+  "A blessing of Copas doubles a card's power and shields it from Bastos and from Queens. Bless your mightiest.",
+  "A Jack may raise any card from your discard pile, even an Ace your foe slipped into your camp.",
+  "If your foe passes while ahead, you need only best them by one. Count before you commit.",
+  "A tie is ruin for both. In war there is no sharing of the field.",
+  "Oros may hire the top card of the Draw Pile, a sword that costs you nothing from your hand.",
+  "A King may decree any suit. A King who decrees Bastos may stun even an enemy Royal.",
+  "The Draw Pile is shared by all. Libros may bury the very card your foe was hoping for.",
 ];

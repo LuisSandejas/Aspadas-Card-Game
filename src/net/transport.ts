@@ -1,10 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────────────
-//  Transports for online play. All share one tiny interface; messages are
-//  plain JSON objects. Large messages are chunked to stay under 3 KB each.
-//   • RoomTransport      — the artifact host's live "room" (no server needed)
-//   • SocketTransport    — the bundled WebSocket relay (npm start)
-//   • ChannelTransport   — BroadcastChannel, for two tabs on one machine
-// ─────────────────────────────────────────────────────────────────────────────
+// Transports for online play. All share one small interface, and messages
+// are plain JSON objects, cut into pieces of under 3 KB when they run long.
+//   RoomTransport       the live room of the hosting page, when it offers one
+//   SupabaseTransport   Supabase Realtime broadcast, shared with B-Side
+//   SocketTransport     the bundled WebSocket relay (npm start)
+//   ChannelTransport    BroadcastChannel, for two tabs upon one machine
+import { CHANNEL_PREFIX, SUPABASE } from "./config";
 
 export interface NetMsg {
   t: string;
@@ -72,7 +72,7 @@ abstract class Base implements Transport {
 }
 
 export class ChannelTransport extends Base {
-  kind = "Same-browser channel";
+  kind = "channel of this browser";
   private ch: BroadcastChannel;
   constructor(room: string) {
     super();
@@ -88,7 +88,7 @@ export class ChannelTransport extends Base {
 }
 
 export class SocketTransport extends Base {
-  kind = "Relay server";
+  kind = "relay";
   private ws: WebSocket;
   private queue: string[] = [];
   constructor(url: string, room: string) {
@@ -109,9 +109,98 @@ export class SocketTransport extends Base {
   }
 }
 
-/** The artifact platform's live room (see README → Multiplayer). */
+/**
+ * Supabase Realtime, spoken in the Phoenix protocol over one WebSocket, the
+ * same way the B-Side client speaks it: join a public broadcast channel,
+ * beat the heart every 25 seconds, and pass messages as broadcasts.
+ */
+export class SupabaseTransport extends Base {
+  kind = "Supabase realtime";
+  private ws: WebSocket;
+  private topic: string;
+  private ref = 0;
+  private joinRef = "";
+  private joined = false;
+  private queue: string[] = [];
+  private hb: number | undefined;
+  readonly ready: Promise<boolean>;
+  constructor(url: string, key: string, room: string) {
+    super();
+    this.topic = `realtime:${CHANNEL_PREFIX}${room}`;
+    this.ws = new WebSocket(`${url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`);
+    this.ready = new Promise((res) => {
+      const fail = window.setTimeout(() => res(false), 6000);
+      this.ws.onopen = () => {
+        this.hb = window.setInterval(() => this.frame("phoenix", "heartbeat", {}), 25000);
+        this.joinRef = this.frame(this.topic, "phx_join", { config: { broadcast: { self: false, ack: false }, presence: { key: this.selfId }, private: false } });
+      };
+      this.ws.onerror = () => {
+        clearTimeout(fail);
+        res(false);
+      };
+      this.ws.onclose = () => {
+        clearInterval(this.hb);
+        this.joined = false;
+      };
+      this.ws.onmessage = (e) => {
+        let m: { topic?: string; event?: string; ref?: string; payload?: any };
+        try {
+          m = JSON.parse(String(e.data));
+        } catch {
+          return;
+        }
+        if (m.topic !== this.topic) return;
+        if (m.event === "phx_reply" && m.ref === this.joinRef) {
+          clearTimeout(fail);
+          const ok = m.payload?.status === "ok";
+          this.joined = ok;
+          if (ok) {
+            for (const q of this.queue) this.frame(this.topic, "broadcast", { type: "broadcast", event: "m", payload: { s: q } });
+            this.queue = [];
+          }
+          res(ok);
+        } else if (m.event === "broadcast" && m.payload?.event === "m") {
+          const s = m.payload.payload?.s;
+          if (typeof s === "string") this.receive(s);
+        }
+      };
+    });
+  }
+  private frame(topic: string, event: string, payload: object): string {
+    const ref = String(++this.ref);
+    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ topic, event, payload, ref }));
+    return ref;
+  }
+  protected raw(s: string) {
+    if (this.joined) this.frame(this.topic, "broadcast", { type: "broadcast", event: "m", payload: { s } });
+    else this.queue.push(s);
+  }
+  close() {
+    clearInterval(this.hb);
+    try {
+      this.frame(this.topic, "phx_leave", {});
+      this.ws.close();
+    } catch {
+      /* already closed */
+    }
+  }
+}
+
+async function openSupabase(room: string): Promise<SupabaseTransport | null> {
+  if (!SUPABASE.url || !SUPABASE.key || typeof WebSocket === "undefined") return null;
+  try {
+    const t = new SupabaseTransport(SUPABASE.url, SUPABASE.key, room);
+    if (await t.ready) return t;
+    t.close();
+  } catch {
+    /* unreachable from here */
+  }
+  return null;
+}
+
+/** The live room of the hosting page, when one is offered. */
 export class RoomTransport extends Base {
-  kind = "Claude room";
+  kind = "live room";
   private named: any;
   private off: (() => void) | null = null;
   private constructor() {
@@ -151,7 +240,7 @@ export async function roomAvailable(): Promise<boolean> {
   }
 }
 
-/** Probe a relay; resolves null if it can't connect quickly. */
+/** Try a relay, and give up if it does not answer quickly. */
 function probeSocket(url: string, room: string): Promise<SocketTransport | null> {
   return new Promise((res) => {
     let t: SocketTransport;
@@ -177,12 +266,17 @@ function probeSocket(url: string, room: string): Promise<SocketTransport | null>
 }
 
 /**
- * Pick the best transport for this page:
- *   artifact room → bundled relay (same origin /ws, or ?relay=wss://…) → two-tab channel.
+ * Choose the best transport for this page, in this order: the live room of
+ * the hosting page, then Supabase, then a relay (same origin /ws, or the
+ * relay named in ?relay=), and last of all a channel between two tabs.
  */
 export async function openTransport(code: string): Promise<Transport> {
   const room = await RoomTransport.open(code);
   if (room) return room;
+  if (new URLSearchParams(location.search).get("net") !== "local") {
+    const sb = await openSupabase(code);
+    if (sb) return sb;
+  }
   const q = new URLSearchParams(location.search).get("relay");
   const candidates: string[] = [];
   if (q) candidates.push(q);

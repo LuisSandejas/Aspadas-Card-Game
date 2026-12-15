@@ -9,6 +9,7 @@ import { COMMANDS } from "../engine/generals";
 import { CardView } from "./CardView";
 import { Portrait } from "./art/Portrait";
 import { SuitEmblem } from "./art/Emblems";
+import { tierTitle, useCardSet } from "./art/sets";
 import type { SeatInfo } from "../game/match";
 
 // ── Seat banner ─────────────────────────────────────────────────────────────
@@ -93,13 +94,12 @@ export function PowerSeal({ value, lead, label }: { value: number; lead: boolean
   );
 }
 
-// ── Field rows (numbered piles + specials) ──────────────────────────────────
+// Field rows: the numbered piles and the special cards.
 function pileOf(f: FieldCard): 1 | 2 | 3 {
-  if (f.stunned) return 1; // stunned cards move to the 1-power pile, as in the tabletop rules
+  if (f.stunned) return 1; // stunned cards fall to the pile of 1 power, as in the tabletop rules
   return tierOf(f.card) as 1 | 2 | 3;
 }
 
-const PILE_NAMES = ["", "Infantry", "Archers", "Knights"];
 
 export const FieldRows = memo(function FieldRows(props: {
   view: GameState;
@@ -112,6 +112,7 @@ export const FieldRows = memo(function FieldRows(props: {
   fromTop: boolean;
 }) {
   const { view, seat, rules } = props;
+  const set = useCardSet();
   const field = view.seats[seat].field;
   const numbered = field.filter((f) => isNumbered(f.card));
   const specials = field.filter((f) => !isNumbered(f.card));
@@ -141,7 +142,7 @@ export const FieldRows = memo(function FieldRows(props: {
         return (
           <div className="pile" key={t}>
             <div className="pile-label">
-              {PILE_NAMES[t]}
+              {tierTitle(t as 1 | 2 | 3, set)}
               {sum > 0 && <b>{sum}</b>}
             </div>
             <div className="pile-cards" style={{ ["--n" as any]: cs.length }}>
@@ -154,7 +155,7 @@ export const FieldRows = memo(function FieldRows(props: {
   );
   const specRow = (
     <div className="row row-spec">
-      <div className="pile-label spec">Royals · Spies · Jokers</div>
+      <div className="pile-label spec">Royals · Aces · Jokers</div>
       <div className="pile-cards spec" style={{ ["--n" as any]: specials.length }}>
         <AnimatePresence mode="popLayout">{specials.map(card)}</AnimatePresence>
       </div>

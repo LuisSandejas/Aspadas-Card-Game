@@ -1,10 +1,10 @@
-// Card zoom (press-and-hold / right-click): a big, readable card with lore.
+// Card zoom (press and hold, or right click): a large card with its lore.
 import { AnimatePresence, motion } from "framer-motion";
 import { createContext, useCallback, useContext, useState } from "react";
-import { type Card, cardName, unitName, SUIT_INFO, kindOf } from "../engine/cards";
+import { type Card, cardName, SUIT_INFO, kindOf } from "../engine/cards";
 import type { Ruleset } from "../engine/rules";
 import { CardFace } from "./art/CardFace";
-import { KIND_LORE } from "./text";
+import { unitLore, unitMeaning, unitTitle, useCardSet } from "./art/sets";
 
 type Extra = { power?: number; stunned?: boolean; prot?: boolean; blessed?: boolean };
 const Ctx = createContext<{ show: (c: Card, x?: Extra) => void }>({ show: () => {} });
@@ -12,6 +12,7 @@ export const useZoom = () => useContext(Ctx);
 
 export function ZoomProvider({ rules, children }: { rules: Ruleset; children: React.ReactNode }) {
   const [z, setZ] = useState<{ c: Card; x: Extra } | null>(null);
+  const set = useCardSet();
   const show = useCallback((c: Card, x: Extra = {}) => setZ({ c, x }), []);
   return (
     <Ctx.Provider value={{ show }}>
@@ -25,14 +26,15 @@ export function ZoomProvider({ rules, children }: { rules: Ruleset; children: Re
             <motion.div className="zoom-text" initial={{ x: 30, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.08 }}>
               <h3>{cardName(z.c)}</h3>
               <p className="zoom-kind">
-                {unitName(z.c)}
+                {unitTitle(z.c, set)}
                 {z.c.suit && kindOf(z.c) === "numbered" ? ` · ${SUIT_INFO[z.c.suit].virtue}` : ""}
               </p>
-              <p className="zoom-lore">{KIND_LORE[unitName(z.c)]}</p>
-              {z.x.stunned && <p className="zoom-state">Stunned — reduced to 1 power.</p>}
-              {z.x.blessed && <p className="zoom-state">Blessed — power doubled, cannot be harmed.</p>}
-              {z.x.prot && !z.x.blessed && <p className="zoom-state">Protected — cannot be harmed this round.</p>}
-              <p className="zoom-hint">Tap anywhere to close</p>
+              <p className="zoom-meaning">{unitMeaning(z.c, set)}</p>
+              <p className="zoom-lore">{unitLore(z.c, set)}</p>
+              {z.x.stunned && <p className="zoom-state">Stunned, and fallen to 1 power.</p>}
+              {z.x.blessed && <p className="zoom-state">Blessed. Its power is doubled and no harm may touch it.</p>}
+              {z.x.prot && !z.x.blessed && <p className="zoom-state">Shielded. No harm may touch it this round.</p>}
+              <p className="zoom-hint">Touch anywhere to set it down</p>
             </motion.div>
           </motion.div>
         )}

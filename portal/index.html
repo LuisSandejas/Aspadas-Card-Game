@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Two Games</title>
+<meta name="theme-color" content="#120d0a" />
+<style>
+  /* A threshold of two doors: Aspadas upon the left, B-Side upon the right.
+     Everything here is inline, so it keeps the site's content policy. */
+  :root { --split: 50%; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #0d0b0e; overflow: hidden; }
+  body { font-family: Georgia, "Times New Roman", serif; color: #f2e8d2; }
+  .door { position: fixed; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: width .7s cubic-bezier(.22,1,.36,1), transform 1s cubic-bezier(.7,0,.3,1), opacity .6s; overflow: hidden; }
+  .left { left: 0; width: var(--split); background:
+      radial-gradient(120% 80% at 40% 40%, #5a3a1c 0%, #2a1a0e 60%, #140c07 100%); }
+  .right { right: 0; width: calc(100% - var(--split)); background:
+      radial-gradient(120% 80% at 60% 40%, #2a2546 0%, #151325 60%, #0b0a14 100%); }
+  .left::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px); pointer-events: none; }
+  .right::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(95,217,240,.04) 0 1px, transparent 1px 4px); pointer-events: none; }
+  .seam { position: fixed; top: 0; bottom: 0; left: var(--split); width: 2px; transform: translateX(-1px); background: linear-gradient(#caa04a, #f6b75a 50%, #5fd9f0); box-shadow: 0 0 18px rgba(246,183,90,.6); transition: left .7s cubic-bezier(.22,1,.36,1), opacity .4s; z-index: 2; }
+  .inner { position: relative; text-align: center; padding: 24px; max-width: 420px; transition: transform .7s cubic-bezier(.22,1,.36,1); }
+  .mark { width: 120px; height: 120px; margin: 0 auto 18px; }
+  .name { font-size: clamp(34px, 6vw, 64px); letter-spacing: .14em; font-weight: 700; }
+  .left .name { color: #e9c874; text-shadow: 0 2px 0 #3a230e, 0 0 24px rgba(233,200,116,.25); font-variant: small-caps; }
+  .right .name { font-family: "Trebuchet MS", Arial, sans-serif; color: #f1ece4; letter-spacing: .22em; text-shadow: 0 0 22px rgba(95,217,240,.35); }
+  .left .sub { color: #e6d3a8; }
+  .door { color: inherit; }
+  .sub { margin-top: 10px; font-size: clamp(14px, 1.6vw, 18px); opacity: .8; font-style: italic; }
+  .right .sub { font-style: normal; font-family: "Trebuchet MS", Arial, sans-serif; color: #b3aec6; }
+  .enter { display: inline-block; margin-top: 26px; padding: 10px 26px; border-radius: 999px; font-size: 14px; letter-spacing: .2em; text-transform: uppercase; transition: background .3s, color .3s; }
+  .left .enter { border: 1px solid #caa04a; color: #e9c874; }
+  .right .enter { border: 1px solid #5fd9f0; color: #5fd9f0; font-family: "Trebuchet MS", Arial, sans-serif; }
+  .left:hover .enter, .left:focus-visible .enter { background: #caa04a; color: #1a110b; }
+  .right:hover .enter, .right:focus-visible .enter { background: #5fd9f0; color: #0b0a14; }
+  @media (hover: hover) {
+    body.l { --split: 58%; }
+    body.r { --split: 42%; }
+  }
+  /* the doors part when a game is chosen, and that game loads behind them */
+  body.go-l .right, body.go-r .left { opacity: 0; }
+  body.go-l .left { width: 100%; }
+  body.go-r .right { width: 100%; }
+  body.go-l .seam, body.go-r .seam { opacity: 0; }
+  .loading { position: fixed; left: 0; right: 0; bottom: 8vh; text-align: center; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; opacity: 0; transition: opacity .5s .4s; z-index: 3; }
+  body.go-l .loading, body.go-r .loading { opacity: .8; }
+  .loading i { display: inline-block; width: 6px; height: 6px; margin: 0 4px; border-radius: 50%; background: currentColor; animation: b 1.2s infinite ease-in-out; }
+  .loading i:nth-child(2) { animation-delay: .15s; } .loading i:nth-child(3) { animation-delay: .3s; }
+  @keyframes b { 0%, 80%, 100% { transform: scale(.4); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
+  @media (max-width: 640px) {
+    .left { width: 100%; height: 50%; bottom: auto; }
+    .right { width: 100%; height: 50%; top: auto; }
+    .seam { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; transform: translateY(-1px); background: linear-gradient(90deg, #caa04a, #f6b75a 50%, #5fd9f0); }
+    .mark { width: 72px; height: 72px; margin-bottom: 10px; }
+    .enter { margin-top: 14px; }
+    body.go-l .left, body.go-r .right { height: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .door, .seam, .inner { transition: none; } }
+</style>
+</head>
+<body>
+  <a class="door left" href="/aspadas/" data-side="l" aria-label="Play Aspadas">
+    <div class="inner">
+      <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
+        <g fill="none" stroke="#caa04a" stroke-width="2">
+          <circle cx="60" cy="60" r="54" />
+          <circle cx="60" cy="60" r="48" stroke-dasharray="3 4" />
+        </g>
+        <g fill="#caa04a" stroke="#3a230e" stroke-width="1.2">
+          <path d="M60 14 L66 46 L60 52 L54 46 Z" /><path d="M60 106 L66 74 L60 68 L54 74 Z" />
+          <path d="M14 60 L46 54 L52 60 L46 66 Z" /><path d="M106 60 L74 54 L68 60 L74 66 Z" />
+          <path d="M28 28 L52 50 L50 52 Z" /><path d="M92 28 L68 50 L70 52 Z" /><path d="M28 92 L52 70 L50 68 Z" /><path d="M92 92 L68 70 L70 68 Z" />
+        </g>
+        <circle cx="60" cy="60" r="11" fill="#8e2a1e" stroke="#caa04a" stroke-width="2" />
+        <text x="60" y="65" text-anchor="middle" font-family="Georgia, serif" font-size="14" font-weight="700" fill="#f2e8d2">A</text>
+      </svg>
+      <div class="name">Aspadas</div>
+      <div class="sub">A war of cards upon the islands of the Periphery</div>
+      <span class="enter">Enter</span>
+    </div>
+  </a>
+  <a class="door right" href="/bside/" data-side="r" aria-label="Play B-Side">
+    <div class="inner">
+      <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="52" fill="#12101e" stroke="#5fd9f0" stroke-width="2" />
+        <circle cx="60" cy="60" r="40" fill="none" stroke="#2a2546" stroke-width="1.5" />
+        <circle cx="60" cy="60" r="30" fill="none" stroke="#2a2546" stroke-width="1.5" />
+        <circle cx="60" cy="60" r="20" fill="#f6b75a" />
+        <circle cx="60" cy="60" r="4" fill="#12101e" />
+      </svg>
+      <div class="name">B-SIDE</div>
+      <div class="sub">The other side of the record</div>
+      <span class="enter">Enter</span>
+    </div>
+  </a>
+  <div class="seam" aria-hidden="true"></div>
+  <div class="loading" aria-live="polite"><span id="msg">Loading</span> <i></i><i></i><i></i></div>
+  <script>
+    // Leaning toward a door widens it; choosing one parts the curtain and
+    // loads that game while the chosen half fills the screen.
+    (function () {
+      var body = document.body;
+      var doors = document.querySelectorAll(".door");
+      doors.forEach(function (d) {
+        d.addEventListener("mouseenter", function () { body.classList.add(d.dataset.side); });
+        d.addEventListener("mouseleave", function () { body.classList.remove(d.dataset.side); });
+        d.addEventListener("click", function (e) {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          body.classList.add("go-" + d.dataset.side);
+          document.getElementById("msg").textContent = d.dataset.side === "l" ? "The cards are being dealt" : "Loading";
+          var href = d.getAttribute("href");
+          setTimeout(function () { location.href = href; }, 650);
+        });
+      });
+      // coming back with the browser's back button should show both doors again
+      window.addEventListener("pageshow", function () { body.className = ""; });
+    })();
+  </script>
+</body>
+</html>

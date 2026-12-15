@@ -12,12 +12,12 @@ export function Title({ profile, go }: { profile: Profile; go: (d: Dest) => void
   const rank = rankOf(profile.xp);
   const dailyDone = profile.daily.date === today() && profile.daily.won;
   const items: { d: Dest; label: string; sub: string }[] = [
-    { d: "campaign", label: "Campaign", sub: profile.campaign.length ? `Chapter ${Math.min(6, profile.campaign.length + 1)} of 6` : "Begin the story" },
-    { d: "skirmish", label: "Skirmish", sub: "Battle any general" },
-    { d: "daily", label: "Daily Siege", sub: dailyDone ? `Won today · streak ${profile.daily.streak}` : `New challenge${profile.daily.streak ? ` · streak ${profile.daily.streak}` : ""}` },
-    { d: "friends", label: "Play with Friends", sub: "Same device or online · 1v1 & 2v2" },
-    { d: "howto", label: "How to Play", sub: "Learn the art of war" },
-    { d: "codex", label: "Codex", sub: "Cards, generals & rules" },
+    { d: "campaign", label: "The Tale", sub: profile.campaign.length ? `Chapter ${Math.min(6, profile.campaign.length + 1)} of 6` : "Begin the journey" },
+    { d: "skirmish", label: "Skirmish", sub: "Face any general you choose" },
+    { d: "daily", label: "Siege of the Day", sub: dailyDone ? `Won today · ${profile.daily.streak} in a row` : `A new trial awaits${profile.daily.streak ? ` · ${profile.daily.streak} in a row` : ""}` },
+    { d: "friends", label: "Play with Companions", sub: "At one table or from afar · 1v1 and 2v2" },
+    { d: "howto", label: "How to Play", sub: "Learn the old art of war" },
+    { d: "codex", label: "Codex", sub: "Cards, generals and laws" },
   ];
   return (
     <motion.div className="title-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -35,7 +35,7 @@ export function Title({ profile, go }: { profile: Profile; go: (d: Dest) => void
             ))}
           </div>
           <h1 className="logo-word">Aspadas</h1>
-          <p className="logo-sub">On the Periphery · a game of kings, coin &amp; cards</p>
+          <p className="logo-sub">On the Periphery · a tale of datus, coin and cards</p>
         </motion.div>
         <nav className="title-menu">
           {items.map((it, i) => (
@@ -57,7 +57,7 @@ export function Title({ profile, go }: { profile: Profile; go: (d: Dest) => void
           ))}
         </nav>
       </div>
-      <button className="profile-chip" onClick={() => go("settings")} title="Profile & settings">
+      <button className="profile-chip" onClick={() => go("settings")} title="Your banner and settings">
         <div className="pc-portrait">
           <Portrait p={PLAYER_PORTRAITS[profile.portrait] ?? PLAYER_PORTRAITS[0]} />
         </div>
@@ -69,7 +69,7 @@ export function Title({ profile, go }: { profile: Profile; go: (d: Dest) => void
           </div>
         </div>
       </button>
-      <div className="title-foot">Settings ⚙ via your banner · press &amp; hold any card to read it</div>
+      <div className="title-foot">Settings ⚙ beneath your banner · press and hold any card to look upon it</div>
     </motion.div>
   );
 }

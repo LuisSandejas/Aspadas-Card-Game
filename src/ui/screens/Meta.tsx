@@ -10,41 +10,42 @@ import { cardFromId } from "../../engine/cards";
 import { RULESETS } from "../../engine/rules";
 import { COMMANDS, type CommandId } from "../../engine/generals";
 import { PLAYER_PORTRAITS } from "../../data/story";
+import { CARD_SETS, type CardSetId } from "../art/sets";
 import { MEDALS, defaultProfile, rankOf, type Profile } from "../../data/progress";
 import { SoundToggles } from "../Battle";
 import { audio } from "../audio";
 
-// ── How to play ─────────────────────────────────────────────────────────────
+// How to play
 const PAGES: { title: string; body: string; cards: string[]; extra?: Record<string, { stunned?: boolean; prot?: boolean; blessed?: boolean }> }[] = [
   {
-    title: "Two of three",
-    body: "Two generals each command a hand of cards. Take turns deploying them to the field. When both of you have passed, the side with more power wins the round. Win two rounds to win the war. A tie is a loss for both.",
+    title: "Two rounds of three",
+    body: "Come, traveler, and sit by the fire. Two generals each hold a hand of cards, and by turns they send them into the field. When both have passed, the side of greater power takes the round. Take two rounds and the war is yours. Should the powers stand equal, both sides have lost, for in war no field is shared.",
     cards: ["B9", "O6", "C3"],
   },
   {
     title: "Your hand is all you have",
-    body: "You keep your hand between rounds — in War Council you draw just one new card each round. Win a round with too many cards and you'll be outnumbered in the next. Sometimes the strongest move is to pass and let a round go.",
+    body: "Your hand is kept from one round to the next, and only a single fresh card comes to you at each new round. Win a round by spending too much, and you shall be outnumbered in the next. Often the wisest road is to pass and let a round go.",
     cards: ["L8", "C10", "B4", "O2"],
   },
   {
     title: "Four suits, four powers",
-    body: "Every Numbered card triggers its suit. Oros brings reinforcements, Copas blesses and shields, Libros studies the Draw Pile, Bastos stuns an enemy down to 1 power. Order matters: shield your Knight before Bastos can find it.",
+    body: "Every Numbered card awakens the power of its suit. Oros brings more swords to the field. Copas blesses and shields. Libros reads the Draw Pile. Bastos stuns a foe so that it falls to 1 power. Mind the order of things: shield your champion before the clubs can find it.",
     cards: ["O7", "C7", "L7", "B7"],
   },
   {
-    title: "Royals, Spies and fire",
-    body: "Medics recover the fallen. Officers strike a card from the field. Commanders decree any suit. Spies are planted on the enemy side — they gain power, you gain cards. And the Joker scorches the earth: everyone must throw cards into battle, no abilities allowed.",
+    title: "Royals, spies and fire",
+    body: "The Jack raises the fallen. The Queen strikes a card from the field. The King decrees the power of any suit. The Ace is a spy, slipped into the enemy camp: they gain power, and you gain cards. And the Joker sets the land aflame, so that every general must cast cards into battle, and no power awakens.",
     cards: ["CJ", "BQ", "OK", "LA", "X1"],
   },
   {
-    title: "Stunned & Blessed",
-    body: "A stunned card falls to 1 power. A Blessed card cannot be harmed and its power is doubled. Press and hold any card — here or in battle — to read it closely.",
+    title: "Stunned and blessed",
+    body: "A stunned card falls to 1 power. A blessed card may not be harmed, and its power is doubled. Press and hold any card, here or in battle, to look upon it closely.",
     cards: ["B10", "C9"],
     extra: { B10: { stunned: true }, C9: { prot: true, blessed: true } },
   },
   {
     title: "Commands",
-    body: "In War Council every general carries one Command, usable once per match in place of a turn. Win campaign battles to earn new ones. Then ride out — Captain Garza is waiting at the border.",
+    body: "Every general carries one Command, to be given once in a match in place of a turn. Win the battles of the tale to earn new ones. Now go forth. Kapitan Garza awaits you at the old watchtower by the sea.",
     cards: [],
   },
 ];
@@ -90,13 +91,13 @@ export function HowTo({ onBack, onTrain }: { onBack: () => void; onTrain: () => 
           </AnimatePresence>
           <div className="row-btns">
             <Btn tone="ghost" disabled={i === 0} onClick={() => setI(i - 1)}>
-              ‹ Previous
+              ‹ Back a page
             </Btn>
             {i < PAGES.length - 1 ? (
-              <Btn onClick={() => { audio.play("page"); setI(i + 1); }}>Next ›</Btn>
+              <Btn onClick={() => { audio.play("page"); setI(i + 1); }}>Onward ›</Btn>
             ) : (
               <Btn big onClick={onTrain}>
-                Training battle
+                A battle for practice
               </Btn>
             )}
           </div>
@@ -106,18 +107,18 @@ export function HowTo({ onBack, onTrain }: { onBack: () => void; onTrain: () => 
   );
 }
 
-// ── Settings / profile ──────────────────────────────────────────────────────
+// Settings and profile
 export function Settings({ profile, update, onBack }: { profile: Profile; update: (f: (p: Profile) => Profile) => void; onBack: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const r = rankOf(profile.xp);
   return (
-    <Screen title="Commander" onBack={onBack} className="settings">
+    <Screen title="Your Banner" onBack={onBack} className="settings">
       <div className="two-col">
         <section className="panel">
-          <h3>Your banner</h3>
+          <h3>Who rides beneath it</h3>
           <label className="field-label">
             Name
-            <input value={profile.name} maxLength={20} onChange={(e) => update((p) => ({ ...p, name: e.target.value || "Commander" }))} />
+            <input value={profile.name} maxLength={20} onChange={(e) => update((p) => ({ ...p, name: e.target.value || "Traveler" }))} />
           </label>
           <div className="portrait-pick">
             {PLAYER_PORTRAITS.map((pp, i) => (
@@ -140,10 +141,10 @@ export function Settings({ profile, update, onBack }: { profile: Profile; update
               <b>{profile.stats.losses}</b> losses
             </span>
             <span>
-              <b>{profile.stats.bestStreak}</b> best streak
+              <b>{profile.stats.bestStreak}</b> most wins in a row
             </span>
             <span>
-              <b>{profile.daily.best}</b> best daily streak
+              <b>{profile.daily.best}</b> most days won in a row
             </span>
           </div>
           <h3>Medals</h3>
@@ -160,7 +161,7 @@ export function Settings({ profile, update, onBack }: { profile: Profile; update
         <section className="panel">
           <h3>Sound</h3>
           <SoundToggles />
-          <h3>Coaching hints</h3>
+          <h3>Counsel during battle</h3>
           <Seg
             value={profile.hints ? 1 : 0}
             onChange={(v) => update((p) => ({ ...p, hints: !!v }))}
@@ -169,21 +170,18 @@ export function Settings({ profile, update, onBack }: { profile: Profile; update
               { v: 0, label: "Off" },
             ]}
           />
-          <h3>Default rules</h3>
+          <h3>Deck of cards</h3>
           <Seg
-            value={profile.defaultRules}
-            onChange={(v) => update((p) => ({ ...p, defaultRules: v }))}
-            options={[
-              { v: "war", label: "War Council" },
-              { v: "classic", label: "Tabletop Classic" },
-            ]}
+            value={profile.cardSet}
+            onChange={(v) => update((p) => ({ ...p, cardSet: v }))}
+            options={(Object.keys(CARD_SETS) as CardSetId[]).map((id) => ({ v: id, label: CARD_SETS[id].name }))}
           />
-          <p className="muted small">War Council is the tuned modern ruleset (recommended). Tabletop Classic is the original paper game exactly as written.</p>
+          <p className="muted small">{CARD_SETS[profile.cardSet].blurb}</p>
           <h3>Progress</h3>
           {confirm ? (
             <div className="row-btns">
               <Btn tone="danger" onClick={() => { update(() => defaultProfile()); setConfirm(false); }}>
-                Erase everything
+                Forget everything
               </Btn>
               <Btn tone="ghost" onClick={() => setConfirm(false)}>
                 Keep it
@@ -191,7 +189,7 @@ export function Settings({ profile, update, onBack }: { profile: Profile; update
             </div>
           ) : (
             <Btn tone="ghost" onClick={() => setConfirm(true)}>
-              Reset progress…
+              Forget all deeds
             </Btn>
           )}
         </section>
@@ -211,7 +209,7 @@ export function Medal() {
   );
 }
 
-// ── Results ─────────────────────────────────────────────────────────────────
+// Results
 export interface Reward {
   result: "win" | "loss" | "draw";
   conceded: boolean;
@@ -232,7 +230,7 @@ export function Results({ reward, onAgain, onMenu, againLabel }: { reward: Rewar
     const t = setTimeout(() => setShown(after.index > before.index ? 1 : after.progress), 600);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const title = reward.result === "win" ? "Victory" : reward.result === "draw" ? "Stalemate" : reward.conceded ? "Retreat" : "Defeat";
+  const title = reward.result === "win" ? "Victory" : reward.result === "draw" ? "Neither Side Prevails" : reward.conceded ? "Retreat" : "Defeat";
   return (
     <motion.div className={`results ${reward.result}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.div className="results-card" initial={{ y: 40, scale: 0.95 }} animate={{ y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 180, damping: 22 }}>
@@ -251,7 +249,7 @@ export function Results({ reward, onAgain, onMenu, againLabel }: { reward: Rewar
           </div>
           {after.index > before.index ? (
             <motion.p className="rank-up" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 1.6, type: "spring" }}>
-              Promoted to <b>{after.title}</b>!
+              You are raised to <b>{after.title}</b>!
             </motion.p>
           ) : (
             <p className="muted small">{after.title}{after.next ? ` · ${after.toNext} XP to ${after.next}` : ""}</p>
@@ -261,7 +259,7 @@ export function Results({ reward, onAgain, onMenu, againLabel }: { reward: Rewar
           <motion.div className="unlock" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }}>
             <SuitEmblem suit={COMMANDS[reward.unlocked].suit} size={36} />
             <div>
-              <small>New Command unlocked</small>
+              <small>A new Command is yours</small>
               <b>{COMMANDS[reward.unlocked].name}</b>
             </div>
           </motion.div>
@@ -279,7 +277,7 @@ export function Results({ reward, onAgain, onMenu, againLabel }: { reward: Rewar
         )}
         <div className="row-btns">
           <Btn tone="ghost" onClick={onMenu}>
-            Main menu
+            To the hall
           </Btn>
           {onAgain && (
             <Btn big onClick={onAgain}>

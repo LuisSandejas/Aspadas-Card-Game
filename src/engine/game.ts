@@ -178,7 +178,7 @@ export function newGame(opts: { rules: Ruleset; players: PlayerSetup[]; seed?: n
     log: [],
     n: 0,
   };
-  log(s, { type: "deal", text: `Each general draws ${opts.rules.handSize} cards. The coin favours ${seats[opener].name}.` });
+  log(s, { type: "deal", text: `Each general takes up ${opts.rules.handSize} cards. The coin falls in favour of ${seats[opener].name}.` });
   if (s.phase === "muster") s.pending = { kind: "muster", seat: 0, max: musterMax(s, 0) };
   else startRound(s);
   return s;
@@ -279,7 +279,7 @@ function startRound(s: GameState) {
   s.turn = s.opener;
   s.queue = [];
   s.pending = null;
-  log(s, { type: "roundStart", seat: s.opener, text: `Round ${s.round} begins. ${s.seats[s.opener].name} opens the assault.` });
+  log(s, { type: "roundStart", seat: s.opener, text: `Round ${s.round} begins, and ${s.seats[s.opener].name} leads the charge.` });
   advance(s);
 }
 
@@ -332,7 +332,7 @@ function advance(s: GameState) {
     }
     if (p.hand.length === 0 && !canCommand(s, p.seat)) {
       p.passed = true;
-      log(s, { type: "autopass", seat: p.seat, text: `${p.name} has no cards left and holds the line.` });
+      log(s, { type: "autopass", seat: p.seat, text: `${p.name} has no cards left to give, and so holds the line.` });
       if (!allPassed(s)) s.turn = nextSeat(s, p.seat);
       continue;
     }
@@ -349,13 +349,13 @@ function deploy(s: GameState, seat: number, card: Card, conscript = false) {
     let host = (seat + 1) % N;
     while (s.seats[host].team === p.team) host = (host + 1) % N;
     s.seats[host].field.push({ card, stunned: false, prot: false, conscript, by: seat });
-    log(s, { type: "spy", seat, ids: [card.id], target: { seat: host, id: card.id }, text: `${p.name} plants the ${cardName(card)} in ${s.seats[host].name}'s camp.` });
+    log(s, { type: "spy", seat, ids: [card.id], target: { seat: host, id: card.id }, text: `${p.name} slips the ${cardName(card)} into the camp of ${s.seats[host].name}.` });
     drawCards(s, seat, s.rules.spyDraw);
     return;
   }
   p.field.push({ card, stunned: false, prot: false, conscript, by: seat });
   if (!conscript)
-    log(s, { type: "play", seat, ids: [card.id], text: `${p.name} deploys the ${cardName(card)}.` });
+    log(s, { type: "play", seat, ids: [card.id], text: `${p.name} sends the ${cardName(card)} into the field.` });
   if (conscript) return;
   if (k === "numbered") s.queue.unshift({ t: "suit", seat, suit: card.suit! });
   else if (k === "royal") s.queue.unshift({ t: "royal", seat, rank: card.rank as "J" | "Q" | "K" });
@@ -374,7 +374,7 @@ function resolve(s: GameState, e: Effect) {
     case "hireTop": {
       const card = s.draw.shift();
       if (!card) return;
-      log(s, { type: "hire", seat: e.seat, ids: [card.id], text: `${s.seats[e.seat].name} hires a mercenary: the ${cardName(card)}!` });
+      log(s, { type: "hire", seat: e.seat, ids: [card.id], text: `${s.seats[e.seat].name} buys a sword for hire: the ${cardName(card)}!` });
       deploy(s, e.seat, card);
       return;
     }
@@ -386,11 +386,11 @@ function resolve(s: GameState, e: Effect) {
       if (e.rank === "J") {
         const opts = s.teams[s.seats[e.seat].team].discard;
         if (opts.length) s.pending = { kind: "recover", seat: e.seat, options: opts.slice() };
-        else log(s, { type: "skip", seat: e.seat, text: `The Medic finds no fallen to recover.` });
+        else log(s, { type: "skip", seat: e.seat, text: `The healer searches among the fallen, but finds none to raise.` });
       } else if (e.rank === "Q") {
         const t = banishTargets(s, e.seat);
         if (t.length) s.pending = { kind: "banish", seat: e.seat, targets: t, optional: false };
-        else log(s, { type: "skip", seat: e.seat, text: `The Officer finds no enemy to strike.` });
+        else log(s, { type: "skip", seat: e.seat, text: `The Queen's blade finds no foe within reach.` });
       } else {
         s.pending = { kind: "decree", seat: e.seat };
       }
@@ -400,7 +400,7 @@ function resolve(s: GameState, e: Effect) {
       const N = s.seats.length;
       const order = Array.from({ length: N }, (_, i) => (e.seat + i) % N);
       s.conscript = { jokerSeat: e.seat, order, idx: 0, chosen: {} };
-      log(s, { type: "joker", seat: e.seat, text: `SCORCHED EARTH! Every general must throw two cards into the fire.` });
+      log(s, { type: "joker", seat: e.seat, text: `The land burns! Every general must cast cards into the fire.` });
       s.queue.unshift({ t: "conscriptNext" });
       return;
     }
@@ -420,7 +420,7 @@ function resolve(s: GameState, e: Effect) {
         const cards = c.chosen[seat] ?? [];
         for (const card of cards) s.seats[seat].field.push({ card, stunned: false, prot: false, conscript: true, by: seat });
         if (cards.length)
-          log(s, { type: "conscript", seat, ids: cards.map((x) => x.id), text: `${s.seats[seat].name} is forced to commit ${cards.map(cardName).join(" & ")}.` });
+          log(s, { type: "conscript", seat, ids: cards.map((x) => x.id), text: `${s.seats[seat].name} is driven to commit ${cards.map(cardName).join(" and ")}.` });
       }
       s.conscript = null;
       return;
@@ -434,7 +434,7 @@ function resolve(s: GameState, e: Effect) {
     case "study": {
       const look = s.draw.slice(0, e.n);
       if (look.length === 0) {
-        log(s, { type: "skip", seat: e.seat, text: `The Draw Pile is empty — nothing to study.` });
+        log(s, { type: "skip", seat: e.seat, text: `The Draw Pile lies empty, and there is naught to study.` });
         return;
       }
       if (look.length === 1) {
@@ -453,7 +453,7 @@ function resolveSuit(s: GameState, seat: number, suit: Suit) {
     case "O": {
       const hire = s.rules.orosHire && s.draw.length > 0;
       if (p.hand.length > 0 || hire) s.pending = { kind: "extra", seat, optional: s.rules.orosOptional, hire };
-      else log(s, { type: "skip", seat, text: `Oros: no cards left to deploy.` });
+      else log(s, { type: "skip", seat, text: `Oros: no cards remain to send forth.` });
       return;
     }
     case "C": {
@@ -467,7 +467,7 @@ function resolveSuit(s: GameState, seat: number, suit: Suit) {
     case "B": {
       const t = stunTargets(s, seat);
       if (t.length) s.pending = { kind: "stun", seat, targets: t, optional: false };
-      else log(s, { type: "skip", seat, text: `Bastos: no enemy Numbered card to stun.` });
+      else log(s, { type: "skip", seat, text: `Bastos: no foe stands within reach of the clubs.` });
       return;
     }
   }
@@ -483,7 +483,7 @@ function endRound(s: GameState) {
     type: "roundEnd",
     power,
     winner,
-    text: winner === null ? `Round ${s.round} ends ${power[0]}–${power[1]}. A tie — there are no ties in war; both sides lose.` : `Round ${s.round} to ${wName}, ${Math.max(...power)}–${Math.min(...power)}.`,
+    text: winner === null ? `Round ${s.round} ends ${power[0]} to ${power[1]}. A tie, and in war a tie is ruin for both.` : `Round ${s.round} goes to ${wName}, ${Math.max(...power)} to ${Math.min(...power)}.`,
   });
   // Clear the field into each side's discard pile.
   for (const p of s.seats) {
@@ -497,7 +497,7 @@ function endRound(s: GameState) {
   if (w0 >= 2 || w1 >= 2 || s.round >= s.rules.maxRounds) {
     s.phase = "over";
     s.winner = w0 > w1 ? 0 : w1 > w0 ? 1 : "draw";
-    log(s, { type: "matchEnd", winner: s.winner === "draw" ? null : s.winner, text: s.winner === "draw" ? `Both armies lie broken. Stalemate.` : `${teamName(s, s.winner)} claims total victory!` });
+    log(s, { type: "matchEnd", winner: s.winner === "draw" ? null : s.winner, text: s.winner === "draw" ? `Both hosts lie broken, and neither may claim the field.` : `${teamName(s, s.winner)} holds the field, and the war is won!` });
     return;
   }
   s.round++;
@@ -560,7 +560,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
         deploy(s, seat, card);
       } else if (a.type === "pass") {
         p.passed = true;
-        log(s, { type: "pass", seat, text: `${p.name} passes and holds the line.` });
+        log(s, { type: "pass", seat, text: `${p.name} passes, and holds the line.` });
         s.queue = [{ t: "endTurn", seat }];
       } else if (a.type === "command") {
         if (!canCommand(s, seat)) {
@@ -569,7 +569,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
         }
         p.commandUsed = true;
         const cmd = COMMANDS[p.command!];
-        log(s, { type: "command", seat, text: `${p.name} issues a Command: ${cmd.name}!` });
+        log(s, { type: "command", seat, text: `${p.name} gives the Command: ${cmd.name}!` });
         s.queue = [{ t: "endTurn", seat }];
         switch (cmd.id) {
           case "tribute": {
@@ -610,7 +610,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
       if (a.type === "skip") {
         if (!d.optional && (p.hand.length || d.hire)) throw new IllegalAction("this deployment is mandatory");
         s.pending = null;
-        log(s, { type: "skip", seat, text: `${p.name} holds their coin.` });
+        log(s, { type: "skip", seat, text: `${p.name} keeps the coin in the purse.` });
       } else if (a.type === "play") {
         const card = takeFromHand(p, a.id);
         s.pending = null;
@@ -618,7 +618,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
       } else if (a.type === "hire" && d.hire && s.draw.length) {
         const card = s.draw.shift()!;
         s.pending = null;
-        log(s, { type: "hire", seat, ids: [card.id], text: `${p.name} spends Oros to hire a mercenary from the Draw Pile: the ${cardName(card)}!` });
+        log(s, { type: "hire", seat, ids: [card.id], text: `${p.name} spends Oros and hires a sword from the Draw Pile: the ${cardName(card)}!` });
         deploy(s, seat, card);
       } else throw new IllegalAction("expected play, hire or skip");
       break;
@@ -639,14 +639,14 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
       if (d.kind === "protect") {
         fc.prot = true;
         if (s.rules.copasBless) fc.blessed = true;
-        log(s, { type: "protect", seat, target: a.target, ids: [fc.card.id], text: `${p.name} blesses the ${cardName(fc.card)} — it cannot be harmed this round.` });
+        log(s, { type: "protect", seat, target: a.target, ids: [fc.card.id], text: `${p.name} blesses the ${cardName(fc.card)}. No harm may touch it this round.` });
       } else if (d.kind === "stun") {
         fc.stunned = true;
-        log(s, { type: "stun", seat, target: a.target, ids: [fc.card.id], text: `${p.name} stuns ${owner.name}'s ${cardName(fc.card)} down to 1 power.` });
+        log(s, { type: "stun", seat, target: a.target, ids: [fc.card.id], text: `${p.name} stuns the ${cardName(fc.card)} of ${owner.name}, and it falls to 1 power.` });
       } else {
         owner.field = owner.field.filter((f) => f !== fc);
         s.teams[owner.team].discard.push(fc.card);
-        log(s, { type: "banish", seat, target: a.target, ids: [fc.card.id], text: `${p.name}'s Officer strikes down ${owner.name}'s ${cardName(fc.card)}.` });
+        log(s, { type: "banish", seat, target: a.target, ids: [fc.card.id], text: `The Queen of ${p.name} strikes down the ${cardName(fc.card)} of ${owner.name}.` });
       }
       if (d.then) s.queue.unshift(d.then);
       break;
@@ -659,7 +659,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
       p.hand.push(pick);
       s.draw.push(...d.options.filter((c) => c !== pick));
       s.pending = null;
-      log(s, { type: "study", seat, ids: [pick.id], priv: seat, text: `${p.name} studies the top ${d.options.length} cards and keeps one.` });
+      log(s, { type: "study", seat, ids: [pick.id], priv: seat, text: `${p.name} reads the top ${d.options.length} cards and keeps but one.` });
       break;
     }
     case "recover": {
@@ -670,13 +670,13 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
       const [c] = disc.splice(i, 1);
       p.hand.push(c);
       s.pending = null;
-      log(s, { type: "recover", seat, ids: [c.id], text: `${p.name}'s Medic returns the ${cardName(c)} to the ranks.` });
+      log(s, { type: "recover", seat, ids: [c.id], text: `The Jack of ${p.name} raises the ${cardName(c)} and returns it to the ranks.` });
       break;
     }
     case "decree": {
       if (a.type !== "suit") throw new IllegalAction("expected suit");
       s.pending = null;
-      log(s, { type: "decree", seat, suit: a.suit, text: `${p.name}'s Commander decrees the power of ${SUIT_INFO[a.suit].name}.` });
+      log(s, { type: "decree", seat, suit: a.suit, text: `The King of ${p.name} decrees the power of ${SUIT_INFO[a.suit].name}.` });
       resolveSuit(s, seat, a.suit);
       break;
     }

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CAMPAIGN, GENERALS, PLAYER_PORTRAITS, type Chapter } from "../data/story";
 import { dailySeed, loadProfile, saveProfile, today, type Profile } from "../data/progress";
 import { LocalMatch, type MatchClient, type MatchMeta, type SeatInfo } from "../game/match";
-import { RULESETS } from "../engine/rules";
 import type { CommandId } from "../engine/generals";
 import type { Level } from "../ai/ai";
 import { Battle, type Outcome } from "./Battle";
@@ -15,6 +14,7 @@ import { Friends, type HotseatOpts } from "./screens/Friends";
 import { Codex } from "./screens/Codex";
 import { HowTo, Results, Settings, type Reward } from "./screens/Meta";
 import { audio } from "./audio";
+import { CardSetProvider } from "./art/sets";
 
 type Ctx =
   | { kind: "campaign"; ch: Chapter }
@@ -68,10 +68,10 @@ export function App() {
     };
   }, []);
 
-  const me = (rulesId: string): SeatInfo => ({
+  const me = (): SeatInfo => ({
     name: profile.name,
     portrait: PLAYER_PORTRAITS[profile.portrait] ?? PLAYER_PORTRAITS[0],
-    command: RULESETS[rulesId].commands ? profile.chosenCommand : null,
+    command: profile.chosenCommand,
     ctl: { kind: "local" },
   });
   const general = (id: string, level: Level): SeatInfo => {
@@ -90,36 +90,36 @@ export function App() {
     switch (ctx.kind) {
       case "campaign": {
         const ch = ctx.ch;
-        launch({ mode: "campaign", rulesId: ch.rules, seats: [me(ch.rules), general(ch.foe, ch.level)], chapterId: ch.id, foeBonus: ch.foeBonus }, ctx);
+        launch({ mode: "campaign", rulesId: "war", seats: [me(), general(ch.foe, ch.level)], chapterId: ch.id, foeBonus: ch.foeBonus }, ctx);
         break;
       }
       case "training":
-        launch({ mode: "tutorial", rulesId: "war", seats: [me("war"), general("garza", "recruit")] }, ctx);
+        launch({ mode: "tutorial", rulesId: "war", seats: [me(), general("garza", "recruit")] }, ctx);
         break;
       case "daily": {
         const seed = dailySeed();
         const foe = DAILY_FOES[seed % DAILY_FOES.length];
-        launch({ mode: "daily", rulesId: "war", seats: [me("war"), general(foe, "veteran")], seed }, ctx);
+        launch({ mode: "daily", rulesId: "war", seats: [me(), general(foe, "veteran")], seed }, ctx);
         break;
       }
       case "skirmish": {
         const o = ctx.o;
         const others = Object.keys(GENERALS).filter((x) => x !== o.foe);
-        const seats = o.format === 2 ? [me(o.rulesId), general(o.foe, o.level)] : [me(o.rulesId), general(o.foe, o.level), general(others[0], o.level === "warlord" ? "veteran" : o.level), general(others[1], o.level)];
-        launch({ mode: "skirmish", rulesId: o.rulesId, seats }, ctx);
+        const seats = o.format === 2 ? [me(), general(o.foe, o.level)] : [me(), general(o.foe, o.level), general(others[0], o.level === "warlord" ? "veteran" : o.level), general(others[1], o.level)];
+        launch({ mode: "skirmish", rulesId: "war", seats }, ctx);
         break;
       }
       case "hotseat": {
         const o = ctx.o;
         const cmds: CommandId[] = ["archives", "siege", "tribute", "sanctuary"];
-        const hum = (i: number): SeatInfo => ({ name: o.names[i], portrait: PLAYER_PORTRAITS[(profile.portrait + i) % PLAYER_PORTRAITS.length], command: RULESETS[o.rulesId].commands ? cmds[i] : null, ctl: { kind: "local" } });
+        const hum = (i: number): SeatInfo => ({ name: o.names[i], portrait: PLAYER_PORTRAITS[(profile.portrait + i) % PLAYER_PORTRAITS.length], command: cmds[i], ctl: { kind: "local" } });
         const seats =
           o.format === "1v1"
             ? [hum(0), hum(1)]
             : o.format === "2v2"
               ? [hum(0), hum(1), hum(2), hum(3)]
               : [hum(0), general("rodrigo", "veteran"), hum(2), general("ysabel", "veteran")];
-        launch({ mode: "hotseat", rulesId: o.rulesId, seats }, ctx);
+        launch({ mode: "hotseat", rulesId: "war", seats }, ctx);
         break;
       }
       case "online":
@@ -132,7 +132,7 @@ export function App() {
     const won = o.result === "win";
     const myRounds = v.results.filter((r) => r.winner === o.myTeam).length;
     const theirRounds = v.results.filter((r) => r.winner !== null && r.winner !== o.myTeam).length;
-    const rounds = `Rounds ${myRounds} – ${theirRounds}`;
+    const rounds = `Rounds won: ${myRounds} to ${theirRounds}`;
     const level: Level = ctx.kind === "campaign" ? ctx.ch.level : ctx.kind === "skirmish" ? ctx.o.level : ctx.kind === "daily" ? "veteran" : "recruit";
     let xp = 0;
     const lines: string[] = [];
@@ -148,7 +148,7 @@ export function App() {
     const foeSeat = v.seats.find((p) => p.team !== o.myTeam)!;
     const meta = (screen as { client?: MatchClient }).client?.snap().meta;
     const gid = meta?.seats[foeSeat.seat]?.generalId;
-    if (gid && !o.conceded) outro = `“${won ? GENERALS[gid].lines.lose : GENERALS[gid].lines.win}” — ${GENERALS[gid].name}`;
+    if (gid && !o.conceded) outro = `“${won ? GENERALS[gid].lines.lose : GENERALS[gid].lines.win}” So speaks ${GENERALS[gid].name}.`;
 
     const p = profileRef.current;
     {
@@ -183,7 +183,7 @@ export function App() {
         outro = ctx.ch.outro;
         const next = CAMPAIGN[CAMPAIGN.findIndex((c) => c.id === ctx.ch.id) + 1];
         if (next) lines.push(`The road leads on to ${next.place}.`);
-        else lines.push("The campaign is complete. Long live the new dawn.");
+        else lines.push("The tale is told, and the islands greet a new dawn.");
       }
       if (ctx.kind === "daily") {
         const t = today();
@@ -192,9 +192,9 @@ export function App() {
           n.daily.best = Math.max(n.daily.best, n.daily.streak);
           n.daily.won = true;
           n.daily.date = t;
-          lines.push(`Daily streak: ${n.daily.streak} day${n.daily.streak > 1 ? "s" : ""}. A new siege begins at dawn.`);
+          lines.push(`Days won in a row: ${n.daily.streak}. A new siege begins at dawn.`);
         } else if (!won && n.daily.date !== t) {
-          lines.push("The daily siege can be retried as often as you like today.");
+          lines.push("You may try the siege of the day as often as you wish until nightfall.");
         }
       }
       award("first", won);
@@ -224,7 +224,6 @@ export function App() {
   };
 
   const setCommand = (c: CommandId) => update((p) => ({ ...p, chosenCommand: c }));
-  const setRules = (r: "war" | "classic") => update((p) => ({ ...p, defaultRules: r }));
   const back = () => setScreen({ k: "title" });
 
   let body: React.ReactNode = null;
@@ -236,13 +235,13 @@ export function App() {
       body = <Campaign key="campaign" profile={profile} onBack={back} setCommand={setCommand} onStart={(ch) => start({ kind: "campaign", ch })} />;
       break;
     case "skirmish":
-      body = <Skirmish key="skirmish" profile={profile} onBack={back} setCommand={setCommand} setRules={setRules} onStart={(o) => start({ kind: "skirmish", o })} />;
+      body = <Skirmish key="skirmish" profile={profile} onBack={back} setCommand={setCommand} onStart={(o) => start({ kind: "skirmish", o })} />;
       break;
     case "friends":
       body = <Friends key="friends" profile={profile} onBack={back} onHotseat={(o) => start({ kind: "hotseat", o })} onOnline={(client, dispose) => setScreen({ k: "battle", client, ctx: { kind: "online" }, dispose, id: ++bid.current })} />;
       break;
     case "codex":
-      body = <Codex key="codex" onBack={back} rulesId={profile.defaultRules} />;
+      body = <Codex key="codex" onBack={back} />;
       break;
     case "settings":
       body = <Settings key="settings" profile={profile} update={update} onBack={back} />;
@@ -269,21 +268,21 @@ export function App() {
       const s = screen;
       const ctx = s.ctx;
       let again: (() => void) | undefined;
-      let label = "Play again";
+      let label = "Play once more";
       if (ctx.kind === "campaign") {
         const i = CAMPAIGN.findIndex((c) => c.id === ctx.ch.id);
         if (s.reward.result === "win" && CAMPAIGN[i + 1]) {
           label = "Onward";
           again = () => setScreen({ k: "campaign" });
         } else if (s.reward.result !== "win") {
-          label = "Try again";
+          label = "Try once more";
           again = () => start(ctx);
         }
       } else if (ctx.kind === "training") {
         label = "To the Campaign";
         again = () => setScreen({ k: "campaign" });
       } else if (ctx.kind === "online") {
-        label = "Back to Friends";
+        label = "Back to your companions";
         again = () => setScreen({ k: "friends" });
       } else again = () => start(ctx);
       body = <Results key="results" reward={s.reward} onMenu={back} onAgain={again} againLabel={label} />;
@@ -292,8 +291,10 @@ export function App() {
   }
 
   return (
-    <div className="app">
-      <AnimatePresence mode="wait">{body}</AnimatePresence>
-    </div>
+    <CardSetProvider value={profile.cardSet ?? "kapuluan"}>
+      <div className={`app set-${profile.cardSet ?? "kapuluan"}`}>
+        <AnimatePresence mode="wait">{body}</AnimatePresence>
+      </div>
+    </CardSetProvider>
   );
 }

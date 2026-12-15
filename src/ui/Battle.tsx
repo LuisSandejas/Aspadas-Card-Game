@@ -11,6 +11,7 @@ import { FieldRows, Hand, OppHand, PowerSeal, SeatBanner } from "./BoardParts";
 import { DecreeModal, PickModal, promptFor } from "./Decisions";
 import { BannerView, Embers, Toasts, flashCard, sfxFor, useToasts, type Banner } from "./Fx";
 import { ZoomProvider } from "./zoom";
+import { useCardSet } from "./art/sets";
 import { audio } from "./audio";
 import { CardView } from "./CardView";
 
@@ -171,14 +172,14 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
             if (e.round && stats.current.jokerRounds.has(e.round)) stats.current.jokerRoundWin = true;
           }
           if (view.phase !== "over" || fresh.every((x) => x.type !== "matchEnd"))
-            setBanner({ k: ++bk.current, title: w === null || w === undefined ? "A Bloody Draw" : w === myTeam ? "Round Won" : "Round Lost", sub: `${mp} — ${tp}${w === null || w === undefined ? " · a tie is a loss for both" : ""}`, tone: w === null || w === undefined ? "even" : w === myTeam ? "good" : "bad" });
+            setBanner({ k: ++bk.current, title: w === null || w === undefined ? "A Bitter Tie" : w === myTeam ? "The Round Is Yours" : "The Round Is Lost", sub: `${mp} to ${tp}${w === null || w === undefined ? " · a tie is ruin for both" : ""}`, tone: w === null || w === undefined ? "even" : w === myTeam ? "good" : "bad" });
           for (const p of top) bark(p.seat, w === p.team ? "roundWin" : "roundLose");
           break;
         }
         case "matchEnd": {
           const won = view.winner === myTeam;
           const draw = view.winner === "draw";
-          window.setTimeout(() => setBanner({ k: ++bk.current, title: draw ? "Stalemate" : won ? "Victory" : "Defeat", sub: draw ? "Both armies lie broken." : won ? "The field is yours, Commander." : "Your banners fall.", tone: draw ? "even" : won ? "gold" : "bad" }), 400);
+          window.setTimeout(() => setBanner({ k: ++bk.current, title: draw ? "Neither Side Prevails" : won ? "Victory" : "Defeat", sub: draw ? "Both hosts lie broken upon the field." : won ? "The field is yours, traveler." : "Your banners fall.", tone: draw ? "even" : won ? "gold" : "bad" }), 400);
           for (const p of top) bark(p.seat, won ? "lose" : "win");
           break;
         }
@@ -251,10 +252,11 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
     return () => window.removeEventListener("keydown", k);
   }, [handMode, selected, act]);
 
+  const cardSet = useCardSet();
   const tp = [teamPower(view, 0), teamPower(view, 1)];
   const myP = tp[myTeam];
   const theirP = tp[1 - myTeam];
-  const prompt = mine ? promptFor(mine, view, selected) : null;
+  const prompt = mine ? promptFor(mine, view, selected, cardSet) : null;
   const waitingOn = d && !snap.myTurn ? view.seats[d.seat].name : null;
   const hint = hints && mine?.kind === "turn" ? coachHint(view, me) : null;
   const myHand = view.seats[me].hand.filter((c) => !c.id.startsWith(HIDDEN));
@@ -356,7 +358,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
               }}
               side="bottom"
             />
-            {armed && <div className="armed-tip">Tap again to issue the Command</div>}
+            {armed && <div className="armed-tip">Touch it once more to give the Command</div>}
           </div>
           <Hand cards={myHand} rules={rules} selectable={!!handMode} selected={selected} onSelect={onSelect} onPlay={onPlay} newIds={fresh.hand} />
           <div className="dock-right">
@@ -387,7 +389,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
                         )}
                         {mine!.kind === "extra" && mine!.hire && view.draw.length > 0 && (
                           <button className="btn gold" onClick={() => act({ type: "hire" })}>
-                            Hire mercenary
+                            Hire a sword
                           </button>
                         )}
                         {(mine!.optional || !view.seats[me].hand.length) && (
@@ -404,7 +406,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
                     )}
                     {mine!.kind === "muster" && (
                       <button className="btn gold" onClick={() => act({ type: "muster", ids: selected })}>
-                        {selected.length ? `Muster ${selected.length}` : "Keep hand"}
+                        {selected.length ? `Send away ${selected.length}` : "Keep my hand"}
                       </button>
                     )}
                     {mine!.kind === "conscript" && (
@@ -417,10 +419,10 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
                 </motion.div>
               ) : (
                 <motion.div key="wait" className="prompt waiting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  {view.phase === "over" ? <h3>The dust settles…</h3> : waitingOn ? (
+                  {view.phase === "over" ? <h3>The dust settles</h3> : waitingOn ? (
                     <>
                       <h3>{waitingOn}</h3>
-                      <p className="dots">is deciding</p>
+                      <p className="dots">ponders</p>
                     </>
                   ) : (
                     <h3>…</h3>
@@ -479,7 +481,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
             <motion.div className="pick-modal wide" initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
               <h2>{discard === myTeam ? "Your Fallen" : "The Enemy's Fallen"}</h2>
               {view.teams[discard].discard.length === 0 ? (
-                <p>No one has fallen yet.</p>
+                <p>None have fallen yet.</p>
               ) : (
                 <div className="pick-row grid">
                   {view.teams[discard].discard.map((c: Card) => (
@@ -499,21 +501,21 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
         {menu && (
           <motion.div className="modal-veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMenu(false)}>
             <motion.div className="menu-sheet" initial={{ scale: 0.92 }} animate={{ scale: 1 }} onClick={(e) => e.stopPropagation()}>
-              <h2>War Council</h2>
+              <h2>The War Council</h2>
               <button className="btn gold" onClick={() => setMenu(false)}>
-                Resume
+                Return to battle
               </button>
               <SoundToggles />
               <div className="menu-rules">
                 <b>Remember</b>
                 <ul>
-                  <li>Most power when every general has passed wins the round. Ties lose for both.</li>
-                  <li>Your hand carries between rounds{rules.roundDraw ? ` (+${rules.roundDraw} card each new round)` : ""}. Best of three.</li>
-                  <li>Press and hold (or right-click) any card to read it.</li>
+                  <li>When every general has passed, the greater power takes the round. A tie is ruin for both.</li>
+                  <li>Your hand is kept from round to round{rules.roundDraw ? `, with ${rules.roundDraw} fresh card at each new round` : ""}. Two rounds of three win the war.</li>
+                  <li>Press and hold any card to look upon it closely.</li>
                 </ul>
               </div>
               <button className="btn danger" onClick={concede}>
-                {meta.mode === "online" ? "Leave the table" : "Concede the match"}
+                {meta.mode === "online" ? "Leave the table" : "Yield the match"}
               </button>
             </motion.div>
           </motion.div>
@@ -526,9 +528,9 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
         {snap.curtain && (
           <motion.div className="curtain" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="curtain-inner">
-              <p>Hand the device to</p>
+              <p>Pass the device to</p>
               <h1>{snap.curtain}</h1>
-              <p className="muted">No peeking — the other general's cards are hidden.</p>
+              <p className="muted">Let no other eyes look upon it. The cards of the other general are hidden.</p>
               <button
                 className="btn gold big"
                 onClick={() => {
@@ -563,7 +565,7 @@ export function SoundToggles() {
   );
 }
 
-/** Short, situational advice for newer commanders. */
+/** Brief counsel for the newly come, fitted to the moment. */
 function coachHint(v: GameState, me: number): string | null {
   const team = v.seats[me].team;
   const mine = teamPower(v, team);
@@ -573,10 +575,10 @@ function coachHint(v: GameState, me: number): string | null {
   const myHand = v.seats[me].hand.length;
   const theirHand = foes.reduce((a, p) => a + p.hand.length, 0);
   const wins = v.teams[team].wins;
-  if (allPassed && mine > theirs) return "Your foe has passed and you lead. Pass now — the round is yours without spending another card.";
-  if (allPassed) return `Your foe has passed. You need ${theirs - mine + 1} more power to take the round — or let it go and keep your cards.`;
-  if (v.round === 1 && mine - theirs >= 8) return "You lead comfortably. Passing early saves cards for the rounds ahead.";
-  if (v.round > 1 && wins === 1 && myHand < theirHand - 2) return "You've won a round already. Make them spend — every card they burn now is one fewer in the decider.";
-  if (theirs - mine >= 10 && v.round === 1) return "Far behind? Sometimes it's wiser to concede the round and bank your cards for the next two.";
+  if (allPassed && mine > theirs) return "Your foe has passed, and you lead. Pass now, and the round is yours without spending another card.";
+  if (allPassed) return `Your foe has passed. You need ${theirs - mine + 1} more power to take the round, or you may let it go and keep your cards.`;
+  if (v.round === 1 && mine - theirs >= 8) return "You lead by a goodly margin. To pass early saves cards for the rounds ahead.";
+  if (v.round > 1 && wins === 1 && myHand < theirHand - 2) return "You have won a round already. Make them spend, for every card they burn now is one fewer in the last.";
+  if (theirs - mine >= 10 && v.round === 1) return "Far behind? At times it is wiser to yield the round and keep your cards for the two to come.";
   return TIPS[(v.round * 3 + myHand) % TIPS.length];
 }

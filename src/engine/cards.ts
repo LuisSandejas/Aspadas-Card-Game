@@ -35,22 +35,10 @@ export function kindOf(c: Card): Kind {
 
 export const isNumbered = (c: Card) => typeof c.rank === "number";
 
-/** Tier of a numbered card: 1 (2–4), 2 (5–7), 3 (8–10). */
+/** Tier of a numbered card: 1 (2 to 4), 2 (5 to 7), 3 (8 to 10). */
 export function tierOf(c: Card): 0 | 1 | 2 | 3 {
   if (typeof c.rank !== "number") return 0;
   return c.rank <= 4 ? 1 : c.rank <= 7 ? 2 : 3;
-}
-
-export function unitName(c: Card): string {
-  switch (c.rank) {
-    case "J": return "Medic";
-    case "Q": return "Officer";
-    case "K": return "Commander";
-    case "A": return "Spy";
-    case "X": return "Scorched Earth";
-  }
-  const t = tierOf(c);
-  return t === 1 ? "Infantry" : t === 2 ? "Foot Archers" : "Knights";
 }
 
 export function rankLabel(r: Rank): string {
@@ -59,7 +47,7 @@ export function rankLabel(r: Rank): string {
 }
 
 export function cardName(c: Card): string {
-  if (c.rank === "X") return "Joker — Scorched Earth";
+  if (c.rank === "X") return "Joker of the Fire";
   const s = c.suit ? SUIT_INFO[c.suit].name : "";
   const r = typeof c.rank === "number" ? String(c.rank) : { J: "Jack", Q: "Queen", K: "King", A: "Ace" }[c.rank];
   return `${r} of ${s}`;
@@ -75,7 +63,7 @@ export function createDeck(tag = ""): Card[] {
   return deck;
 }
 
-/** Rebuild a card from its id (ids are self-describing — handy for networking). */
+/** Rebuild a card from its id (ids describe themselves, which serves the network well). */
 export function cardFromId(id: string): Card {
   const base = id.endsWith("b") ? id.slice(0, -1) : id;
   if (base[0] === "X") return { id, suit: null, rank: "X" };

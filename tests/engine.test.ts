@@ -1,5 +1,6 @@
 // Engine tests: scripted rule checks + randomized fuzzing with invariants.
-import { CLASSIC, WAR, type Ruleset } from "../src/engine/rules";
+import { WAR, type Ruleset } from "../src/engine/rules";
+import { CLASSIC } from "../sim/legacy";
 import { newGame, apply, applyMut, legalActions, viewFor, teamPower, cloneState, type GameState } from "../src/engine/game";
 import { chooseAction, makeRng } from "../src/ai/ai";
 

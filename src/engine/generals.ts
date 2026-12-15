@@ -16,25 +16,25 @@ export const COMMANDS: Record<CommandId, CommandDef> = {
   tribute: {
     id: "tribute",
     suit: "O",
-    name: "Royal Tribute",
-    text: "Hire two mercenaries: deploy the top 2 cards of the Draw Pile, abilities and all.",
+    name: "Tribute of Gold",
+    text: "Hire two swords: send the top 2 cards of the Draw Pile into the field, powers and all.",
   },
   sanctuary: {
     id: "sanctuary",
     suit: "C",
     name: "Sanctuary",
-    text: "Restore every stunned card on your side and protect all of your Numbered cards this round; your strongest one is Blessed. Draw 1 card.",
+    text: "Raise up every stunned card on your side and shield all your Numbered cards this round. The mightiest among them is Blessed. Draw 1 card.",
   },
   archives: {
     id: "archives",
     suit: "L",
-    name: "The Archives",
-    text: "Draw 1 card. Then look at the top 3 cards of the Draw Pile: keep 1, the rest go to the bottom.",
+    name: "The Old Scrolls",
+    text: "Draw 1 card. Then read the top 3 cards of the Draw Pile: keep 1, and send the rest to the bottom.",
   },
   siege: {
     id: "siege",
     suit: "B",
-    name: "Siege Volley",
-    text: "Draw 1 card, then stun up to 3 enemy cards (Numbered or Royal).",
+    name: "Rain of Arrows",
+    text: "Draw 1 card, then stun as many as 3 enemy cards, Numbered or Royal.",
   },
 };

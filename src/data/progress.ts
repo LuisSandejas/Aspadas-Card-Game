@@ -1,6 +1,7 @@
-// Player profile & progression, kept in this browser (localStorage).
+// Player profile and progression, kept in this browser (localStorage).
 import type { CommandId } from "../engine/generals";
 import { RANKS } from "./story";
+import type { CardSetId } from "../ui/art/sets";
 
 export interface Profile {
   v: 1;
@@ -15,7 +16,8 @@ export interface Profile {
   medals: string[];
   seenTutorial: boolean;
   hints: boolean;
-  defaultRules: "war" | "classic";
+  /** Which deck of art to draw: the islands (default) or the old empire. */
+  cardSet: CardSetId;
 }
 
 const KEY = "aspadas.profile.v1";
@@ -23,7 +25,7 @@ const KEY = "aspadas.profile.v1";
 export function defaultProfile(): Profile {
   return {
     v: 1,
-    name: "Commander",
+    name: "Traveler",
     portrait: 0,
     xp: 0,
     commands: ["archives"],
@@ -34,14 +36,17 @@ export function defaultProfile(): Profile {
     medals: [],
     seenTutorial: false,
     hints: true,
-    defaultRules: "war",
+    cardSet: "kapuluan",
   };
 }
 
 export function loadProfile(): Profile {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...defaultProfile(), ...JSON.parse(raw) };
+    if (raw) {
+      const { defaultRules: _old, ...saved } = JSON.parse(raw);
+      return { ...defaultProfile(), ...saved };
+    }
   } catch {
     /* storage unavailable */
   }
@@ -77,14 +82,14 @@ export function dailySeed(date = today()): number {
 
 export const MEDALS: Record<string, { name: string; text: string }> = {
   first: { name: "First Blood", text: "Win your first match." },
-  flawless: { name: "Flawless Campaign", text: "Win a match 2–0." },
+  flawless: { name: "Unbroken", text: "Win a match by two rounds to none." },
   comeback: { name: "Against the Tide", text: "Win after losing the first round." },
-  jokerWin: { name: "Scorched Victory", text: "Win a round in which you played a Joker." },
-  kingslayer: { name: "Kingslayer", text: "Strike down an enemy King with an Officer." },
-  blessed: { name: "Twice Blessed", text: "Have a Blessed card worth 10 or more power." },
-  spymaster: { name: "Spymaster", text: "Plant 3 Spies in one match." },
-  regent: { name: "The New Dawn", text: "Defeat the Pale Regent." },
-  daily3: { name: "Dawn Patrol", text: "Win the Daily Skirmish 3 days in a row." },
-  warlord: { name: "Warlord Slayer", text: "Defeat a Warlord-level general in Skirmish." },
-  frugal: { name: "Iron Purse", text: "Win round 1 while playing 3 or fewer cards." },
+  jokerWin: { name: "Through the Fire", text: "Win a round in which you played a Joker." },
+  kingslayer: { name: "Kingslayer", text: "Strike down an enemy King with a Queen." },
+  blessed: { name: "Twice Blessed", text: "Hold a Blessed card worth 10 power or more." },
+  spymaster: { name: "Master of Whispers", text: "Send forth 3 Aces in one match." },
+  regent: { name: "The New Dawn", text: "Cast down the Pale Regent." },
+  daily3: { name: "Watch at Dawn", text: "Win the Daily Skirmish three days running." },
+  warlord: { name: "Bane of Warlords", text: "Defeat a general of Warlord strength in Skirmish." },
+  frugal: { name: "Iron Purse", text: "Win the first round while playing 3 cards or fewer." },
 };

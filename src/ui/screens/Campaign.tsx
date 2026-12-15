@@ -22,7 +22,7 @@ export function CommandPicker({ profile, value, onChange }: { profile: Profile; 
             key={id}
             className={`cmd ${value === id ? "on" : ""} ${locked ? "locked" : ""}`}
             disabled={locked}
-            title={locked ? "Unlocked in the Campaign" : c.text}
+            title={locked ? "Earned upon the road of the tale" : c.text}
             onClick={() => {
               audio.play("select");
               onChange(id);
@@ -30,7 +30,7 @@ export function CommandPicker({ profile, value, onChange }: { profile: Profile; 
           >
             <SuitEmblem suit={c.suit} size={30} mono={locked} />
             <b>{c.name}</b>
-            <small>{locked ? "Locked — earn it in the Campaign" : c.text}</small>
+            <small>{locked ? "Not yet yours. Earn it upon the road of the tale." : c.text}</small>
           </button>
         );
       })}
@@ -125,11 +125,11 @@ export function Campaign({ profile, onBack, onStart, setCommand }: { profile: Pr
               <h4>Your Command</h4>
               <CommandPicker profile={profile} value={profile.chosenCommand} onChange={setCommand} />
               <Btn big onClick={() => setStory(true)}>
-                {done ? "Replay the battle" : "Ride out"}
+                {done ? "Fight this battle anew" : "Set sail"}
               </Btn>
             </>
           ) : (
-            <p className="cc-locked">Win the previous chapter to march here.</p>
+            <p className="cc-locked">Win the chapter before, and the road shall lead you here.</p>
           )}
         </motion.aside>
       </AnimatePresence>
@@ -151,7 +151,7 @@ export function StoryCard({ ch, onGo, onClose }: { ch: Chapter; onGo: () => void
           </motion.p>
         ))}
         <motion.blockquote initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.6 + ch.intro.length * 0.9 }}>
-          “{g.lines.intro}”<cite>— {g.name}</cite>
+          “{g.lines.intro}”<cite>{g.name}</cite>
         </motion.blockquote>
         <div className="story-btns">
           <Btn tone="ghost" onClick={onClose}>

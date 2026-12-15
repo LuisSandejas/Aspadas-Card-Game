@@ -1,6 +1,6 @@
-# ASPADAS — design notes & balance
+# ASPADAS: design notes and balance
 
-This document records how the War Council ruleset came out of the Tabletop Classic rules in the original draft, and the simulation evidence for each change. The raw reports are in `docs/` (`sim-classic.txt`, `sim-war.txt`, `sim-variants.txt`). You can reproduce them with `npm run sim` and `npx tsx sim/variants.ts`.
+This document records how the War Council ruleset came out of the Tabletop Classic rules in the original draft (no longer playable in the game; kept in `sim/legacy.ts` as the baseline), and the simulation evidence for each change. The raw reports are in `docs/` (`sim-classic.txt`, `sim-war.txt`, `sim-variants.txt`). You can reproduce them with `npm run sim` and `npx tsx sim/variants.ts`.
 
 ## How it was measured
 

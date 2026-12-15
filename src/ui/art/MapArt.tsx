@@ -74,9 +74,9 @@ export const MapArt = memo(function MapArt({ variant = "board", children }: { va
       ? []
       : [
           { x: 800, y: 70, t: "The Periphery", big: true },
-          { x: 200, y: 330, t: "Sierra Gris" },
-          { x: 1380, y: 860, t: "Bosque Negro" },
-          { x: 1420, y: 300, t: "Picos de Oro" },
+          { x: 200, y: 330, t: "Bundok Abo" },
+          { x: 1380, y: 860, t: "The Molave Wood" },
+          { x: 1420, y: 300, t: "Mount Makiling" },
         ];
 
   return (

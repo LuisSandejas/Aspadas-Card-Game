@@ -146,7 +146,7 @@ export class GuestLobby {
   lobby: LobbyState | null = null;
   seat = -1;
   match: RemoteMatch | null = null;
-  status = "Looking for the host…";
+  status = "Seeking the host";
   keys: KeyPair | null = null;
   key: CryptoKey | null = null;
   private subs = new Set<() => void>();
@@ -180,7 +180,7 @@ export class GuestLobby {
           this.key = null;
         }
       }
-      this.status = "Seated. Waiting for the host to begin…";
+      this.status = "You are seated. The host shall soon begin.";
       this.changed();
     } else if (m.t === "full") {
       this.status = "That table is full.";

@@ -1,5 +1,6 @@
 // Rule-variant study: luck vs skill vs drama.  npx tsx sim/variants.ts [games]
-import { CLASSIC, WAR, type Ruleset } from "../src/engine/rules";
+import { WAR, type Ruleset } from "../src/engine/rules";
+import { CLASSIC } from "./legacy";
 import { applyMut, newGame, viewFor } from "../src/engine/game";
 import { heuristicAction, makeRng } from "../src/ai/ai";
 import { kindOf, type Card } from "../src/engine/cards";

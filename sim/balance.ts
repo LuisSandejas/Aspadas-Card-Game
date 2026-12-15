@@ -9,6 +9,7 @@
 //    • generals    — command matchup matrix (War Council)
 // ─────────────────────────────────────────────────────────────────────────────
 import { type Card, kindOf, SUIT_INFO } from "../src/engine/cards";
+import { CLASSIC } from "./legacy";
 import { RULESETS, type Ruleset } from "../src/engine/rules";
 import { applyMut, newGame, viewFor, type GameState } from "../src/engine/game";
 import { chooseAction, makeRng, type Level } from "../src/ai/ai";
@@ -36,7 +37,7 @@ function withOverrides(base: Ruleset, set?: string): Ruleset {
   return r;
 }
 
-const rules = withOverrides(RULESETS[args.rules ?? "war"], args.set);
+const rules = withOverrides(args.rules === "classic" ? CLASSIC : RULESETS[args.rules ?? "war"], args.set);
 const GAMES = +(args.games ?? 3000);
 const report = args.report ?? "all";
 

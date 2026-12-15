@@ -1,12 +1,13 @@
 // Self-play tuner for the Veteran policy: coordinate descent on Params.
 //   npx tsx sim/tune.ts [rules] [gamesPerEval] [sweeps]
+import { CLASSIC } from "./legacy";
 import { RULESETS } from "../src/engine/rules";
 import { applyMut, newGame, viewFor } from "../src/engine/game";
 import { DEFAULT_PARAMS, heuristicAction, makeRng, type Params } from "../src/ai/ai";
 import type { CommandId } from "../src/engine/generals";
 
 const [rid = "war", gamesArg = "3000", sweepsArg = "3"] = process.argv.slice(2);
-const rules = RULESETS[rid];
+const rules = rid === "classic" ? CLASSIC : RULESETS[rid];
 const G = +gamesArg;
 const CMDS: CommandId[] = ["tribute", "sanctuary", "archives", "siege"];
 

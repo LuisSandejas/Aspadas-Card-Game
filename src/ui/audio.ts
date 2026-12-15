@@ -1,8 +1,6 @@
-// ─────────────────────────────────────────────────────────────────────────────
-//  ASPADAS audio — everything is synthesised live with WebAudio (no files):
-//  soft card foley, suit signatures, fanfares, fire, and a generative score of
-//  Karplus-Strong "guitar" plucks in Phrygian dominant over a warm drone.
-// ─────────────────────────────────────────────────────────────────────────────
+// The sounds of Aspadas, all made live with WebAudio and no files: soft card
+// foley, the signatures of the suits, fanfares, fire, and a quiet kundiman
+// played upon a plucked string guitar.
 
 type Sfx =
   | "hover" | "select" | "slide" | "place" | "coin" | "bless" | "page" | "club" | "sword" | "fanfare"
@@ -15,15 +13,14 @@ class AudioEngine {
   musicBus!: GainNode;
   reverb!: ConvolverNode;
   noise!: AudioBuffer;
-  settings = { master: 0.8, sfx: 0.9, music: 0.45, muted: false };
+  settings = { master: 0.8, sfx: 0.9, music: 0.3, muted: false };
   private musicTimer: number | null = null;
   private musicOn = false;
-  private drone: { stop: () => void } | null = null;
   private pluckCache = new Map<number, AudioBuffer>();
 
   constructor() {
     try {
-      const raw = localStorage.getItem("aspadas.audio");
+      const raw = localStorage.getItem("aspadas.audio.v2");
       if (raw) Object.assign(this.settings, JSON.parse(raw));
     } catch {
       /* ignore */
@@ -73,7 +70,7 @@ class AudioEngine {
     this.sfxBus.gain.setTargetAtTime(this.settings.sfx, this.ctx.currentTime, 0.05);
     this.musicBus.gain.setTargetAtTime(this.settings.music * 0.6, this.ctx.currentTime, 0.3);
     try {
-      localStorage.setItem("aspadas.audio", JSON.stringify(this.settings));
+      localStorage.setItem("aspadas.audio.v2", JSON.stringify(this.settings));
     } catch {
       /* ignore */
     }
@@ -162,7 +159,7 @@ class AudioEngine {
     mod.stop(t + 1);
   }
 
-  /** Karplus–Strong plucked string, cached per frequency. */
+  /** A plucked string after Karplus and Strong, kept per frequency. */
   private pluckBuffer(freq: number): AudioBuffer {
     const key = Math.round(freq * 10);
     const hit = this.pluckCache.get(key);
@@ -309,7 +306,11 @@ class AudioEngine {
     }
   }
 
-  // ── generative score ──────────────────────────────────────────────────────
+  // ── the score: a quiet kundiman ───────────────────────────────────────────
+  // An homage to the old Filipino love song: a nylon string guitar in three
+  // four time, a melody that begins in the minor and turns to the parallel
+  // major for its second half, and now and then the trembling notes of a
+  // bandurria. It plays softly, rests often, and never drones.
   setMusic(on: boolean) {
     this.musicOn = on;
     if (!this.ctx) return;
@@ -320,69 +321,86 @@ class AudioEngine {
   private startMusic() {
     if (!this.ctx || this.musicTimer !== null) return;
     const c = this.ctx;
-    // drone: root + fifth, slowly breathing
-    const g = c.createGain();
-    g.gain.value = 0;
-    g.gain.setTargetAtTime(0.05, c.currentTime, 2);
-    const lp = c.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = 420;
-    const lfo = c.createOscillator();
-    const lfoG = c.createGain();
-    lfo.frequency.value = 0.07;
-    lfoG.gain.value = 160;
-    lfo.connect(lfoG).connect(lp.frequency);
-    const os = [73.42, 110, 146.83].map((f, i) => {
-      const o = c.createOscillator();
-      o.type = i === 1 ? "triangle" : "sawtooth";
-      o.frequency.value = f;
-      o.detune.value = (i - 1) * 5;
-      o.connect(lp);
-      o.start();
-      return o;
-    });
-    lp.connect(g).connect(this.musicBus);
-    lfo.start();
-    this.drone = {
-      stop: () => {
-        g.gain.setTargetAtTime(0, c.currentTime, 0.8);
-        setTimeout(() => {
-          os.forEach((o) => o.stop());
-          lfo.stop();
-        }, 3000);
-      },
+    const beat = 0.82;
+    const bar = beat * 3;
+    const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+    const CH: Record<string, { bass: number; notes: number[] }> = {
+      Am: { bass: 45, notes: [57, 60, 64] },
+      Dm: { bass: 50, notes: [57, 62, 65] },
+      E7: { bass: 40, notes: [56, 62, 64] },
+      A: { bass: 45, notes: [57, 61, 64] },
+      D: { bass: 50, notes: [57, 62, 66] },
+      Fsm: { bass: 42, notes: [57, 61, 66] },
     };
-    // D Phrygian dominant: D Eb F# G A Bb C
-    const scale = [0, 1, 4, 5, 7, 8, 10];
-    const root = 146.83;
-    const freqOf = (deg: number, oct: number) => root * Math.pow(2, (scale[((deg % 7) + 7) % 7] + 12 * (oct + Math.floor(deg / 7))) / 12);
-    let step = 0;
-    let phrase = 0;
+    type N = [number, number, boolean?];
+    // The minor verse, then the turn to the major.
+    const SONG: { ch: string; mel: N[] }[] = [
+      { ch: "Am", mel: [[76, 1.5], [74, 0.5], [72, 1]] },
+      { ch: "Am", mel: [[71, 1], [72, 1], [69, 1]] },
+      { ch: "Dm", mel: [[77, 2], [76, 1]] },
+      { ch: "Am", mel: [[76, 3, true]] },
+      { ch: "E7", mel: [[74, 1.5], [72, 0.5], [71, 1]] },
+      { ch: "E7", mel: [[68, 1], [71, 1], [74, 1]] },
+      { ch: "Am", mel: [[72, 1.5], [71, 0.5], [69, 1]] },
+      { ch: "Am", mel: [[69, 3]] },
+      { ch: "A", mel: [[73, 1.5], [76, 0.5], [81, 1]] },
+      { ch: "D", mel: [[78, 2], [76, 1]] },
+      { ch: "E7", mel: [[74, 1], [71, 1], [76, 1]] },
+      { ch: "A", mel: [[73, 3, true]] },
+      { ch: "Fsm", mel: [[73, 1.5], [71, 0.5], [69, 1]] },
+      { ch: "D", mel: [[66, 1], [69, 1], [74, 1]] },
+      { ch: "E7", mel: [[71, 1.5], [73, 0.5], [74, 1]] },
+      { ch: "A", mel: [[69, 3]] },
+    ];
+    const REST_BARS = 3;
+    let barIdx = 0;
+    let cycle = 0;
+    let next = c.currentTime + 0.6;
+    const out = this.musicBus;
+    const jitter = () => (Math.random() - 0.5) * 0.02;
+    const scheduleBar = (t: number) => {
+      const pos = barIdx % (SONG.length + REST_BARS);
+      if (pos >= SONG.length) return; // a breath between verses
+      // on every other pass the guitar plays the minor verse alone
+      const accOnly = cycle % 2 === 1;
+      if (accOnly && pos >= 8) return;
+      const b = SONG[pos];
+      const ch = CH[b.ch];
+      this.pluck(t + jitter(), hz(ch.bass), 0.3, out);
+      for (const k of [1, 2]) {
+        ch.notes.forEach((m, i) => this.pluck(t + k * beat + i * 0.028 + jitter(), hz(m), 0.1, out));
+      }
+      if (accOnly) return;
+      let at = 0;
+      for (const [m, d, trem] of b.mel) {
+        const tt = t + at * beat + jitter() + (at === 0 ? 0.03 : 0);
+        if (trem) {
+          // the bandurria's tremolo, fading as it goes
+          const n = Math.floor((d * beat) / 0.095);
+          for (let i = 0; i < n; i++) this.pluck(tt + i * 0.095, hz(m + 12), 0.08 * (1 - (i / n) * 0.6), out);
+          this.pluck(tt, hz(m), 0.16, out);
+        } else {
+          this.pluck(tt, hz(m), 0.2, out);
+        }
+        at += d;
+      }
+    };
     const tick = () => {
       if (!this.ctx) return;
-      const t = this.ctx.currentTime + 0.05;
-      const beat = 0.36;
-      // a rasgueado-ish strum every 8 steps, arpeggios between
-      if (step % 16 === 0) {
-        const chord = phrase % 4 === 3 ? [1, 3, 5] : phrase % 4 === 2 ? [6, 1, 3] : [0, 2, 4];
-        chord.forEach((d, i) => this.pluck(t + i * 0.035, freqOf(d, 0), 0.32, this.musicBus));
-        this.pluck(t, freqOf(chord[0], -1), 0.4, this.musicBus);
-        phrase++;
-      } else if (Math.random() < 0.55) {
-        const deg = [0, 1, 2, 3, 4, 5, 4, 2, 1, 0][Math.floor(Math.random() * 10)] + (Math.random() < 0.3 ? 7 : 0);
-        this.pluck(t, freqOf(deg, 0), 0.18 + Math.random() * 0.1, this.musicBus);
+      while (next < this.ctx.currentTime + 0.5) {
+        scheduleBar(next);
+        next += bar;
+        barIdx++;
+        if (barIdx % (SONG.length + REST_BARS) === 0) cycle++;
       }
-      step++;
-      this.musicTimer = window.setTimeout(tick, beat * 1000 * (step % 2 ? 1.1 : 0.9));
+      this.musicTimer = window.setTimeout(tick, 200);
     };
-    this.musicTimer = window.setTimeout(tick, 400);
+    tick();
   }
 
   private stopMusic() {
     if (this.musicTimer !== null) clearTimeout(this.musicTimer);
     this.musicTimer = null;
-    this.drone?.stop();
-    this.drone = null;
   }
 }
 

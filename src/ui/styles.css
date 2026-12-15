@@ -215,7 +215,7 @@ input[type="range"] { padding: 0; accent-color: var(--gold-deep); background: no
 .suit-tab.on { border-color: var(--gold-hi); background: rgba(100,64,24,.55); }
 .suit-blurb { text-align: center; font-size: 18px; }
 .codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
-.codex-card { --w: 100%; }
+.cardv.codex-card { --w: 100%; }
 .rules-text { line-height: 1.55; }
 .rules-text h2 { margin: 0; }
 .rules-text ul { padding-left: 20px; }
@@ -241,7 +241,7 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
 .howto-page h2 { margin: 4px 0 8px; font-size: 30px; }
 .howto-body { font-size: 19px; }
 .howto-cards { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
-.howto-card { --w: clamp(100px, 14vw, 150px); }
+.cardv.howto-card { --w: clamp(96px, 12vw, 150px); }
 .cc-num { font: 700 13px var(--display); letter-spacing: .2em; text-transform: uppercase; color: #8e2224; }
 
 /* settings */
@@ -518,6 +518,7 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
 .zoom-text { max-width: 340px; color: var(--parch); }
 .zoom-text h3 { margin: 0; font: 700 28px var(--display); color: var(--gold-hi); }
 .zoom-kind { font: 600 14px var(--display); letter-spacing: .12em; text-transform: uppercase; opacity: .75; margin: 2px 0 10px; }
+.zoom-meaning { font-size: 15px; opacity: .8; margin: 0; }
 .zoom-lore { font-style: italic; font-size: 18px; }
 .zoom-state { color: #f0c674; }
 .zoom-hint { font-size: 13px; opacity: .5; margin-top: 16px; }
