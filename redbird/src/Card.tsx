@@ -94,15 +94,16 @@ const FeeLine = ({ c }: { c: Colour }) => (
 );
 
 /** A card's face. The wrapper carries the card key so the table can preview it on hover. */
-export function CardFace({ k }: { k: string }) {
+/** `as`: for a cross-listed card on the table, the colour it counts as; that side is shown upright. */
+export function CardFace({ k, as }: { k: string; as?: Colour }) {
   return (
     <div className="kf" data-k={k || undefined}>
-      <FaceInner k={k} />
+      <FaceInner k={k} as={as} />
     </div>
   );
 }
 
-function FaceInner({ k }: { k: string }) {
+function FaceInner({ k, as }: { k: string; as?: Colour }) {
   const d = DEFS[k];
   if (!d) return <CardBack />;
   switch (d.kind) {
@@ -157,7 +158,8 @@ function FaceInner({ k }: { k: string }) {
             </div>
           </div>
         );
-      const [a, b] = d.colours!;
+      // Turned around so the colour it counts as reads the right way up.
+      const [a, b] = as && as === d.colours![1] ? [d.colours![1], d.colours![0]] : d.colours!;
       return (
         <div className="face prop wild" style={{ "--a": COLOUR[a].hex, "--b": COLOUR[b].hex, "--ta": COLOUR[a].ink, "--tb": COLOUR[b].ink } as CSSProperties}>
           <Badge v={d.value} />
@@ -235,6 +237,7 @@ export function Card({
   layout = true,
   className = "",
   style,
+  as,
 }: {
   k?: string | null;
   id?: string;
@@ -246,6 +249,7 @@ export function Card({
   layout?: boolean;
   className?: string;
   style?: CSSProperties;
+  as?: Colour;
 }) {
   return (
     <motion.button
@@ -262,7 +266,7 @@ export function Card({
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
       style={style as MotionStyle}
     >
-      {k ? <CardFace k={k} /> : <CardBack />}
+      {k ? <CardFace k={k} as={as} /> : <CardBack />}
     </motion.button>
   );
 }

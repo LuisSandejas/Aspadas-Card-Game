@@ -38,7 +38,7 @@ export function GroupView({ s, g, size = "table", onCard, pickable }: { s: GameS
           const can = onCard && (!pickable || pickable(c));
           return (
             <div key={c} className="cc" style={{ ["--i" as string]: i }}>
-              <Card id={c} k={s.deck[c]} className={i >= g.cards.length ? "honour" : ""} onClick={can ? () => onCard!(c) : undefined} dim={!!pickable && !pickable(c)} />
+              <Card id={c} k={s.deck[c]} as={g.colour} className={i >= g.cards.length ? "honour" : ""} onClick={can ? () => onCard!(c) : undefined} dim={!!pickable && !pickable(c)} />
             </div>
           );
         })}
