@@ -87,3 +87,18 @@ cp portal/index.html ../b-side/index.html
 
 then commit and push B-Side's `main`. The portal also needs `assets/portal/`
 (the map picture and three fonts) which is already in that repository.
+
+## Red Bird Diaries
+
+The third game lives in `redbird/` and is served beneath `/redbird/`:
+
+```
+npm run build:redbird
+rm -rf ../b-side/redbird && cp -r dist-redbird ../b-side/redbird
+cp portal/index.html ../b-side/index.html
+```
+
+The portal's middle door uses `assets/portal/lilita.woff2` (Lilita One, from
+`node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2`).
+Rooms ride the same Supabase project as Aspadas, on channels named
+`redbird-v1-<CODE>`. Add `?net=local` to try two tabs on one machine without it.

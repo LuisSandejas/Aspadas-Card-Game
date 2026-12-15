@@ -74,9 +74,9 @@ abstract class Base implements Transport {
 export class ChannelTransport extends Base {
   kind = "channel of this browser";
   private ch: BroadcastChannel;
-  constructor(room: string) {
+  constructor(room: string, prefix = "aspadas-") {
     super();
-    this.ch = new BroadcastChannel(`aspadas-${room}`);
+    this.ch = new BroadcastChannel(`${prefix}${room}`);
     this.ch.onmessage = (e) => this.receive(e.data);
   }
   protected raw(s: string) {
@@ -124,9 +124,9 @@ export class SupabaseTransport extends Base {
   private queue: string[] = [];
   private hb: number | undefined;
   readonly ready: Promise<boolean>;
-  constructor(url: string, key: string, room: string) {
+  constructor(url: string, key: string, room: string, prefix = CHANNEL_PREFIX) {
     super();
-    this.topic = `realtime:${CHANNEL_PREFIX}${room}`;
+    this.topic = `realtime:${prefix}${room}`;
     this.ws = new WebSocket(`${url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`);
     this.ready = new Promise((res) => {
       const fail = window.setTimeout(() => res(false), 6000);
@@ -186,10 +186,10 @@ export class SupabaseTransport extends Base {
   }
 }
 
-async function openSupabase(room: string): Promise<SupabaseTransport | null> {
+async function openSupabase(room: string, prefix?: string): Promise<SupabaseTransport | null> {
   if (!SUPABASE.url || !SUPABASE.key || typeof WebSocket === "undefined") return null;
   try {
-    const t = new SupabaseTransport(SUPABASE.url, SUPABASE.key, room);
+    const t = new SupabaseTransport(SUPABASE.url, SUPABASE.key, room, prefix);
     if (await t.ready) return t;
     t.close();
   } catch {
@@ -270,11 +270,13 @@ function probeSocket(url: string, room: string): Promise<SocketTransport | null>
  * the hosting page, then Supabase, then a relay (same origin /ws, or the
  * relay named in ?relay=), and last of all a channel between two tabs.
  */
-export async function openTransport(code: string): Promise<Transport> {
-  const room = await RoomTransport.open(code);
-  if (room) return room;
+export async function openTransport(code: string, opts: { prefix?: string; channel?: string; liveRoom?: boolean } = {}): Promise<Transport> {
+  if (opts.liveRoom !== false) {
+    const room = await RoomTransport.open(code);
+    if (room) return room;
+  }
   if (new URLSearchParams(location.search).get("net") !== "local") {
-    const sb = await openSupabase(code);
+    const sb = await openSupabase(code, opts.prefix);
     if (sb) return sb;
   }
   const q = new URLSearchParams(location.search).get("relay");
@@ -285,5 +287,5 @@ export async function openTransport(code: string): Promise<Transport> {
     const s = await probeSocket(url, code);
     if (s) return s;
   }
-  return new ChannelTransport(code);
+  return new ChannelTransport(code, opts.channel);
 }

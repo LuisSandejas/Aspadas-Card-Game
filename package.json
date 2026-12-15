@@ -13,7 +13,10 @@
     "sim": "tsx sim/balance.ts",
     "start": "node server/server.mjs",
     "check:text": "node scripts/check-text.mjs",
-    "build:web": "tsc --noEmit && vite build --mode web"
+    "build:web": "tsc --noEmit && vite build --mode web",
+    "dev:redbird": "vite --config vite.redbird.config.ts",
+    "build:redbird": "tsc --noEmit && vite build --config vite.redbird.config.ts",
+    "test:redbird": "tsx redbird/tests/engine.test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -26,6 +29,8 @@
     "vite-plugin-singlefile": "^2.3.4"
   },
   "dependencies": {
+    "@fontsource/lilita-one": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
     "framer-motion": "^11.18.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
