@@ -4,7 +4,7 @@ import { RedBird, TokenIcon } from "./art";
 import { audio } from "./audio";
 import { COLOUR } from "./engine/cards";
 import { type GameState, completedColours, isComplete, tableWorth } from "./engine/game";
-import { GroupView } from "./Table";
+import { GroupView } from "./Zones";
 import { seatColour, seatToken } from "./seats";
 import type { Client } from "./room";
 
@@ -64,7 +64,7 @@ export function Graduation({ s, me, client, onLeave }: { s: GameState; me: numbe
         <div className="grad-groups">
           {three.map((g, i) => (
             <motion.div key={g.id} initial={{ y: 40, opacity: 0, rotate: -4 + i * 4 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.8 + i * 0.15 }} title={COLOUR[g.colour].name}>
-              <GroupView s={s} g={g} small />
+              <GroupView s={s} g={g} size="table" />
             </motion.div>
           ))}
         </div>
@@ -82,11 +82,11 @@ export function Graduation({ s, me, client, onLeave }: { s: GameState; me: numbe
           ))}
         </ol>
         <div className="row">
-          <button className="btn plain" onClick={onLeave}>
+          <button className="btn ghost" onClick={onLeave}>
             Back to menu
           </button>
           {client.isHost ? (
-            <button className="btn red big" onClick={() => (audio.play("shuffle"), client.rematch?.())}>
+            <button className="btn primary big" onClick={() => (audio.play("shuffle"), client.rematch?.())}>
               Rematch!
             </button>
           ) : (

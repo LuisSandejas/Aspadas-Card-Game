@@ -30,9 +30,9 @@ npm run build:redbird   # dist-redbird/
 ## Credits
 
 Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons
-Attribution 4.0 (creativecommons.org/licenses/by/4.0): Life of Riley, Carefree,
-Sneaky Snitch, Local Forecast - Elevator, Monkeys Spinning Monkeys, Fluffing a
-Duck and Happy Happy Game Show. Sound effects by Kenney (kenney.nl), CC0.
-Fonts: Lilita One and Nunito, SIL Open Font License 1.1.
+Attribution 4.0 (creativecommons.org/licenses/by/4.0): Airport Lounge, Backbay
+Lounge, Bossa Antigua, Bass Walker, Cool Vibes, Hackbeat and Inspired. Sound effects by Kenney (kenney.nl), CC0.
+Fonts: Barlow and Barlow Condensed, SIL Open Font License 1.1.
 
-A fan-made game. Not affiliated with any university.
+A fan-made game. Not affiliated with any university. Course codes and
+titles are used to name cards and may not match the current catalogue.

@@ -79,10 +79,10 @@ function AppealPrompt({ s, me, act }: { s: GameState; me: number; act: (a: Actio
       <p>{defending ? t.body : `${s.players[h.to].name} played an Academic Appeal against your ${t.title}.`}</p>
       <p className="hint">You hold {appeals.length} Academic Appeal{appeals.length === 1 ? "" : "s"}.</p>
       <div className="row">
-        <button className="btn plain" onClick={() => (audio.play("click"), act({ type: "accept" }))}>
+        <button className="btn ghost" onClick={() => (audio.play("click"), act({ type: "accept" }))}>
           {defending ? "Accept it" : "Let it stand"}
         </button>
-        <button className="btn red big" onClick={() => act({ type: "appeal", card: appeals[0] })}>
+        <button className="btn primary big" onClick={() => act({ type: "appeal", card: appeals[0] })}>
           Appeal!
         </button>
       </div>
@@ -126,16 +126,16 @@ function PayPrompt({ s, me, act }: { s: GameState; me: number; act: (a: Action) 
           {total} / {d.amount} cr
         </div>
         {worth < d.amount && <span className="hint">You can't cover it: hand over everything.</span>}
-        <button className="btn plain" onClick={() => setPick(payChoice(s, me, d.amount))}>
+        <button className="btn ghost" onClick={() => setPick(payChoice(s, me, d.amount))}>
           Suggest
         </button>
         {worth < d.amount && (
-          <button className="btn plain" onClick={() => setPick(all.slice())}>
+          <button className="btn ghost" onClick={() => setPick(all.slice())}>
             Everything
           </button>
         )}
         <button
-          className="btn red big"
+          className="btn primary big"
           disabled={!ok}
           onClick={() => {
             audio.play("coin");
@@ -196,7 +196,7 @@ function DiscardPrompt({ s, me, act }: { s: GameState; me: number; act: (a: Acti
           />
         ))}
       </div>
-      <button className="btn red big" disabled={pick.length !== d.count} onClick={() => act({ type: "discard", cards: pick })}>
+      <button className="btn primary big" disabled={pick.length !== d.count} onClick={() => act({ type: "discard", cards: pick })}>
         Discard
       </button>
     </motion.div>

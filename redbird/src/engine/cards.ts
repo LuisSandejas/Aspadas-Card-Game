@@ -38,6 +38,8 @@ export interface CardDef {
   key: string;
   kind: Kind;
   name: string;
+  /** Course code, as in the course catalogue. */
+  code?: string;
   value: number;
   copies: number;
   /** Course: its one colour. Cross-listed and Office Hours: its two colours. */
@@ -60,29 +62,29 @@ add({ key: "CR5", kind: "credit", name: "Summer Term", value: 5, copies: 2, flav
 add({ key: "CR10", kind: "credit", name: "Overload Semester", value: 10, copies: 1, flavour: "Seven courses. No regrets. Some regrets." });
 
 // ── Course (28) ──
-const course = (colour: Colour, names: string[]) => {
+const course = (colour: Colour, list: [string, string][]) => {
   const v = { brown: 1, lightblue: 1, pink: 2, orange: 2, black: 2, palegreen: 2, red: 3, yellow: 3, green: 4, darkblue: 4 }[colour];
-  names.forEach((name, i) => add({ key: `C_${colour}_${i}`, kind: "course", name, value: v, copies: 1, colours: [colour] }));
+  list.forEach(([code, name], i) => add({ key: `C_${colour}_${i}`, kind: "course", code, name, value: v, copies: 1, colours: [colour] }));
 };
-course("brown", ["Film & Society", "World History"]);
-course("lightblue", ["English for Academic Purposes", "Cantonese", "Putonghua"]);
-course("pink", ["Intro Psychology", "Sociology", "Microeconomics"]);
-course("orange", ["General Biology", "Biochemistry", "Environmental Science"]);
-course("black", ["Physics Lab", "Chemistry Lab", "Biology Lab", "Ocean Science Lab"]);
-course("palegreen", ["UROP Project", "Summer Internship"]);
-course("red", ["Intro to Programming", "Data Structures", "Circuits"]);
-course("yellow", ["Financial Accounting", "Investments", "Organisational Management"]);
-course("green", ["Probability", "Real Analysis", "Abstract Algebra"]);
-course("darkblue", ["Machine Learning", "Deep Learning"]);
+course("brown", [["HUMA 1000", "Cultures and Values"], ["HUMA 2104", "Music of the World"]]);
+course("lightblue", [["LANG 1002", "English for University Studies"], ["LANG 2030", "Technical Communication"], ["LANG 1120", "Putonghua I"]]);
+course("pink", [["ECON 2103", "Principles of Microeconomics"], ["ECON 2113", "Principles of Macroeconomics"], ["SOSC 1980", "Introduction to Psychology"]]);
+course("orange", [["LIFS 1901", "General Biology I"], ["LIFS 2040", "Cell Biology"], ["LIFS 2720", "Biochemistry I"]]);
+course("black", [["PHYS 1001", "Physics Laboratory"], ["CHEM 1050", "Laboratory for General Chemistry I"], ["LIFS 1930", "General Biology Laboratory"], ["OCES 1001", "Ocean Science Laboratory"]]);
+course("palegreen", [["UROP 1100", "Undergraduate Research Opportunities"], ["UROP 2100", "Summer Research Internship"]]);
+course("red", [["COMP 2011", "Programming with C++"], ["COMP 2012", "OOP and Data Structures"], ["ELEC 1100", "Introduction to Electro-Robotics"]]);
+course("yellow", [["ACCT 2010", "Principles of Accounting I"], ["FINA 3103", "Intermediate Investments"], ["MGMT 2110", "Organizational Behavior"]]);
+course("green", [["MATH 2421", "Probability"], ["MATH 3033", "Real Analysis"], ["MATH 3121", "Abstract Algebra"]]);
+course("darkblue", [["COMP 4211", "Machine Learning"], ["COMP 4471", "Deep Learning in Computer Vision"]]);
 
 // ── Cross-listed (11) ──
-add({ key: "X_ai_math", kind: "cross", name: "Statistical Machine Learning", value: 4, copies: 1, colours: ["darkblue", "green"] });
-add({ key: "X_math_labs", kind: "cross", name: "Computational Physics", value: 4, copies: 1, colours: ["green", "black"] });
-add({ key: "X_lang_labs", kind: "cross", name: "Scientific Writing", value: 4, copies: 1, colours: ["lightblue", "black"] });
-add({ key: "X_res_labs", kind: "cross", name: "Lab Research Assistant", value: 2, copies: 1, colours: ["palegreen", "black"] });
-add({ key: "X_lang_hum", kind: "cross", name: "Chinese Literature", value: 1, copies: 1, colours: ["lightblue", "brown"] });
-add({ key: "X_soc_life", kind: "cross", name: "Health Psychology", value: 2, copies: 2, colours: ["pink", "orange"] });
-add({ key: "X_eng_bus", kind: "cross", name: "FinTech", value: 3, copies: 2, colours: ["red", "yellow"] });
+add({ key: "X_ai_math", kind: "cross", code: "COMP 4331", name: "Data Mining", value: 4, copies: 1, colours: ["darkblue", "green"] });
+add({ key: "X_math_labs", kind: "cross", code: "PHYS 3142", name: "Computational Physics", value: 4, copies: 1, colours: ["green", "black"] });
+add({ key: "X_lang_labs", kind: "cross", code: "LANG 4030", name: "Scientific Writing", value: 4, copies: 1, colours: ["lightblue", "black"] });
+add({ key: "X_res_labs", kind: "cross", code: "UROP 1000", name: "Lab Research Assistant", value: 2, copies: 1, colours: ["palegreen", "black"] });
+add({ key: "X_lang_hum", kind: "cross", code: "HUMA 2410", name: "Chinese Literature", value: 1, copies: 1, colours: ["lightblue", "brown"] });
+add({ key: "X_soc_life", kind: "cross", code: "SOSC 2770", name: "Health Psychology", value: 2, copies: 2, colours: ["pink", "orange"] });
+add({ key: "X_eng_bus", kind: "cross", code: "FINA 4380", name: "FinTech", value: 3, copies: 2, colours: ["red", "yellow"] });
 add({ key: "X_free", kind: "cross", name: "Free Elective", value: 0, copies: 2, any: true, flavour: "Anything counts." });
 
 // ── Office Hours (13) ──

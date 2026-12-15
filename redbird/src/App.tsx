@@ -102,13 +102,13 @@ export function App() {
                 Rejoin room {savedGuest}
               </button>
             )}
-            <button className="btn red big" onClick={() => (audio.play("click"), setScreen("friends"))}>
+            <button className="btn primary big" onClick={() => (audio.play("click"), setScreen("friends"))}>
               Play with Friends
             </button>
-            <button className="btn blue" onClick={() => (audio.play("click"), setScreen("bots"))}>
+            <button className="btn secondary" onClick={() => (audio.play("click"), setScreen("bots"))}>
               Play against Bots
             </button>
-            <button className="btn plain" onClick={() => (audio.play("click"), setScreen("rules"))}>
+            <button className="btn ghost" onClick={() => (audio.play("click"), setScreen("rules"))}>
               How to play
             </button>
             <Credits />
@@ -123,7 +123,7 @@ export function App() {
               <input value={name} maxLength={16} placeholder="e.g. Wing" onChange={(e) => setName(e.target.value)} />
             </label>
             <button
-              className="btn red big"
+              className="btn primary big"
               onClick={() => {
                 remember();
                 HostRoom.forget();
@@ -142,7 +142,7 @@ export function App() {
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
               />
               <button
-                className="btn blue"
+                className="btn secondary"
                 disabled={joinCode.length !== 5}
                 onClick={() => {
                   remember();
@@ -152,7 +152,7 @@ export function App() {
                 Join
               </button>
             </div>
-            <button className="btn plain" onClick={() => (audio.play("back"), setScreen("menu"))}>
+            <button className="btn ghost" onClick={() => (audio.play("back"), setScreen("menu"))}>
               Back
             </button>
           </motion.div>
@@ -170,7 +170,7 @@ export function App() {
               {[1, 2, 3, 4].map((n) => (
                 <button
                   key={n}
-                  className="btn blue"
+                  className="btn secondary"
                   onClick={() => {
                     remember();
                     HostRoom.forget();
@@ -188,7 +188,7 @@ export function App() {
                 </button>
               ))}
             </div>
-            <button className="btn plain" onClick={() => (audio.play("back"), setScreen("menu"))}>
+            <button className="btn ghost" onClick={() => (audio.play("back"), setScreen("menu"))}>
               Back
             </button>
           </motion.div>
@@ -197,7 +197,7 @@ export function App() {
         {screen === "rules" && (
           <motion.div key="r" className="panel wide" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
             <HowTo />
-            <button className="btn plain" onClick={() => (audio.play("back"), setScreen("menu"))}>
+            <button className="btn ghost" onClick={() => (audio.play("back"), setScreen("menu"))}>
               Back
             </button>
           </motion.div>
@@ -230,18 +230,19 @@ function FannedCards() {
 export function Backdrop() {
   return (
     <div className="backdrop" aria-hidden>
-      <div className="sun" />
-      <div className="hills" />
-      <div className="sea">
-        <i />
-        <i />
-        <i />
-      </div>
-      <div className="clouds">
-        <i />
-        <i />
-        <i />
-      </div>
+      <svg className="arches" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice">
+        <g fill="none" stroke="#c9d6ee" strokeWidth="1">
+          {/* the campus stepping down the hillside to the sea */}
+          <path d="M0 470 L120 470 L120 430 L260 430 L260 395 L420 395 L420 360 L560 360 L560 410 L700 410 L700 445 L860 445 L860 470 L1200 470" />
+          <path d="M140 430 L140 470 M200 430 L200 470 M300 395 L300 430 M360 395 L360 430 M460 360 L460 395 M510 360 L510 395 M600 410 L600 445 M650 410 L650 445 M760 445 L760 470" />
+          <path d="M470 360 L470 300 L540 300 L540 360 M480 310 L530 310 M480 320 L530 320 M480 330 L530 330 M480 340 L530 340" />
+          <path d="M40 496 Q600 470 1160 496" opacity="0.5" />
+        </g>
+      </svg>
+      <div className="horizon" />
+      <div className="sea" />
+      <RedBird size={300} className="sculpture" />
+      <RedBird size={300} className="reflect" />
     </div>
   );
 }
@@ -249,7 +250,7 @@ export function Backdrop() {
 function Credits() {
   return (
     <p className="credits">
-      Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0. Sounds by Kenney (CC0). A fan-made campus game.
+      Music: “Airport Lounge”, “Backbay Lounge”, “Bossa Antigua”, “Bass Walker”, “Cool Vibes”, “Hackbeat” and “Inspired” by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0. Sounds by Kenney (CC0). A fan-made campus game.
     </p>
   );
 }
@@ -326,10 +327,10 @@ function Lobby({ client, onLeave }: { client: Client; onLeave: () => void }) {
         {client.isHost ? (
           <>
             <div className="row">
-              <button className="btn blue" disabled={seats.length >= 5} onClick={() => (audio.play("click"), client.addBot?.())}>
+              <button className="btn secondary" disabled={seats.length >= 5} onClick={() => (audio.play("click"), client.addBot?.())}>
                 + Add a bot
               </button>
-              <button className="btn red big" disabled={seats.length < 2} onClick={() => client.start?.()}>
+              <button className="btn primary big" disabled={seats.length < 2} onClick={() => client.start?.()}>
                 Start the term
               </button>
             </div>

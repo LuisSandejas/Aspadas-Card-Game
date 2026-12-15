@@ -48,6 +48,9 @@ export function Title({ profile, go }: { profile: Profile; go: (d: Dest) => void
         <AtlasImage variant="title" />
       </div>
       <div className="title-shade" />
+      <a className="nm-back" href="/" aria-label="Back to Night Market">
+        &larr; Night Market
+      </a>
       <div className="candle" />
       <Motes />
 

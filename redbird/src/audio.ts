@@ -1,9 +1,8 @@
 // Sound for Red Bird Diaries.
 //
 // Music: Kevin MacLeod (incompetech.com), Creative Commons Attribution 4.0.
-//   Menu: "Life of Riley". At the table: "Carefree", "Sneaky Snitch",
-//   "Local Forecast - Elevator", "Monkeys Spinning Monkeys", "Fluffing a Duck".
-//   Graduation: "Happy Happy Game Show".
+//   Menu: "Airport Lounge". At the table: "Backbay Lounge", "Bossa Antigua",
+//   "Bass Walker", "Cool Vibes", "Hackbeat". Graduation: "Inspired".
 // Sounds: Kenney's Interface, Casino and RPG audio packs (CC0).
 
 export type Sfx =

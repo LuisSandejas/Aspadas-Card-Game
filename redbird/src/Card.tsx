@@ -1,56 +1,92 @@
-import { motion } from "framer-motion";
+import { type MotionStyle, motion } from "framer-motion";
 import type { CSSProperties } from "react";
 import { ActionIcon, CardBackArt, CreditScene, OfficeIcon, SubjectIcon } from "./art";
 import { COLOUR, DEFS, type CardDef, type Colour } from "./engine/cards";
 
 export const RULE: Record<string, string> = {
-  A_transfer: "Take a completed group from another player.",
-  A_appeal: "Cancel a card played against you. Play it any time.",
+  A_transfer: "Take a completed course group from another player.",
+  A_appeal: "Cancel any card played against you. Play it at any time.",
   A_snipe: "Take one course from another player's unfinished group.",
   A_adddrop: "Swap one of your unfinished courses for one of theirs.",
-  A_fine: "One player pays you 5 cr.",
+  A_fine: "Choose a player. They pay you 5 cr.",
   A_typhoon: "Every other player pays you 2 cr.",
-  A_allnighter: "Draw 2 cards.",
-  A_distinction: "Put on a completed group. Its fee rises by 3 cr.",
-  A_deans: "Put on a group with a Distinction. Fee +4 cr more.",
-  A_surge: "Play with Office Hours to double the fee. Uses a play.",
-  OH_tutor: "One player of your choice pays you the fee of any group.",
+  A_allnighter: "Draw 2 extra cards.",
+  A_distinction: "Add to a completed group. Its fee rises by 3 cr.",
+  A_deans: "Add to a group with a Distinction. Fee +4 cr more.",
+  A_surge: "Play with Office Hours to double the fee.",
+  OH_tutor: "One player of your choice pays you the fee of any of your groups.",
 };
 export function ruleOf(d: CardDef): string {
   if (RULE[d.key]) return RULE[d.key];
-  if (d.kind === "oh") return `Everyone pays you the fee of one of your ${COLOUR[d.colours![0]].short} or ${COLOUR[d.colours![1]].short} groups.`;
-  if (d.kind === "credit") return "Bank it. Credits are currency.";
-  if (d.key === "X_free") return "Counts as any colour, but needs a real course beside it.";
-  if (d.kind === "cross") return "Counts as either colour. Move it free on your turn.";
+  if (d.kind === "oh") return `All players pay you the fee of one of your ${COLOUR[d.colours![0]].short} or ${COLOUR[d.colours![1]].short} groups.`;
+  if (d.kind === "credit") return "Bank it. Credits pay your debts.";
+  if (d.key === "X_free") return "Counts as any colour, beside at least one real course.";
+  if (d.kind === "cross") return "Counts as either colour. Move it freely on your turn.";
   return "";
 }
 
-const ACTION_BG: Record<string, string> = {
-  transfer: "#efe2ff",
-  appeal: "#ffe9cf",
-  snipe: "#dcefff",
-  adddrop: "#e3f7e2",
-  fine: "#ffe0e0",
-  typhoon: "#dde3ee",
-  allnighter: "#e4e6ff",
-  distinction: "#fff3c4",
-  deans: "#e0e8ff",
-  surge: "#ffe4e4",
+const ACTION_TINT: Record<string, string> = {
+  transfer: "#5b3fa0",
+  appeal: "#8a5a2b",
+  snipe: "#1f6fb2",
+  adddrop: "#237a4b",
+  fine: "#b32a2a",
+  typhoon: "#37414f",
+  allnighter: "#2c3570",
+  distinction: "#a67c1a",
+  deans: "#1d3a8a",
+  surge: "#b8392c",
 };
-const CREDIT_BG: Record<number, [string, string]> = {
-  1: ["#4cc9c0", "#1f8f87"],
-  2: ["#7bd36b", "#3c9a34"],
-  3: ["#5fa8ff", "#2c6fd1"],
-  4: ["#b48cff", "#7650d6"],
-  5: ["#ffb24a", "#e0731c"],
-  10: ["#ffd84a", "#d6a10a"],
+const CREDIT_TINT: Record<number, [string, string]> = {
+  1: ["#e6efe6", "#3f6b4f"],
+  2: ["#e3edf5", "#2f5d86"],
+  3: ["#efe6f2", "#6a3f7d"],
+  4: ["#f5ebdd", "#8a5a24"],
+  5: ["#f7e3e1", "#9b2f2a"],
+  10: ["#f6efd2", "#8c6d12"],
 };
 
-const Ladder = ({ c, n }: { c: Colour; n?: number }) => (
-  <div className="ladder">
+const Badge = ({ v }: { v: number }) => (
+  <div className="vb">
+    <b>{v}</b>
+    <i>cr</i>
+  </div>
+);
+
+/** The little stack glyph used in fee tables: n cards fanned. */
+const Stack = ({ n }: { n: number }) => (
+  <span className="stk">
+    <span className="stk-c" />
+    {n > 1 && <span className="stk-c b" />}
+    <em>{n}</em>
+  </span>
+);
+
+function FeeTable({ c }: { c: Colour }) {
+  const info = COLOUR[c];
+  return (
+    <div className="fees">
+      <div className="fees-h">
+        <span>(Courses in group)</span>
+        <span>FEE</span>
+      </div>
+      {info.ladder.map((v, i) => (
+        <div key={i} className="fee-row">
+          <Stack n={i + 1} />
+          <span className="dots" />
+          {i + 1 === info.need && <span className="full">FULL SET</span>}
+          <b>{v} cr</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const FeeLine = ({ c }: { c: Colour }) => (
+  <div className="fee-line">
     {COLOUR[c].ladder.map((v, i) => (
-      <span key={i} className={n !== undefined && i === Math.min(n, COLOUR[c].need) - 1 ? "on" : ""}>
-        <i>{i + 1 === COLOUR[c].need ? "★" : i + 1}</i>
+      <span key={i} className={i + 1 === COLOUR[c].need ? "full" : ""}>
+        <em>{i + 1}</em>
         {v}
       </span>
     ))}
@@ -60,66 +96,77 @@ const Ladder = ({ c, n }: { c: Colour; n?: number }) => (
 export function CardFace({ k }: { k: string }) {
   const d = DEFS[k];
   if (!d) return <CardBack />;
-  const val = <div className="val">{d.value}</div>;
   switch (d.kind) {
     case "credit": {
-      const [a, b] = CREDIT_BG[d.value] ?? CREDIT_BG[1];
+      const [bg, ink] = CREDIT_TINT[d.value] ?? CREDIT_TINT[1];
       return (
-        <div className="face credit" style={{ "--a": a, "--b": b } as CSSProperties}>
-          <div className="chip" />
-          <div className="big">{d.value}</div>
-          <div className="cr">cr</div>
-          <div className="scene">
-            <CreditScene value={d.value} size={52} />
+        <div className="face credit" style={{ "--bg": bg, "--ink2": ink } as CSSProperties}>
+          <div className="guilloche" />
+          <span className="corner tl">{d.value}</span>
+          <span className="corner br">{d.value}</span>
+          <div className="ring">
+            <b>{d.value}</b>
+            <i>CREDITS</i>
           </div>
-          <div className="name">{d.name}</div>
-          <div className="wave" />
+          <div className="cscene">
+            <CreditScene value={d.value} size={28} />
+          </div>
+          <div className="cname">{d.name}</div>
+          <div className="cfoot">TRANSCRIPT CREDIT · NON-TRANSFERABLE</div>
         </div>
       );
     }
     case "course": {
       const c = d.colours![0];
       return (
-        <div className="face course" style={{ "--c": COLOUR[c].hex, "--tx": COLOUR[c].ink } as CSSProperties}>
+        <div className="face prop" style={{ "--c": COLOUR[c].hex, "--tx": COLOUR[c].ink } as CSSProperties}>
+          <Badge v={d.value} />
           <div className="band">
-            <span>{COLOUR[c].short}</span>
+            <span className="code">{d.code}</span>
+            <span className="title">{d.name}</span>
           </div>
-          {val}
-          <div className="icon">
-            <SubjectIcon colour={c} size={46} />
+          <FeeTable c={c} />
+          <div className="pfoot">
+            <SubjectIcon colour={c} size={14} />
+            <span>{COLOUR[c].name}</span>
           </div>
-          <div className="name">{d.name}</div>
-          <Ladder c={c} />
         </div>
       );
     }
     case "cross": {
       if (d.any)
         return (
-          <div className="face cross free">
+          <div className="face prop wild-any">
+            <Badge v={d.value} />
             <div className="band rainbow">
-              <span>Any colour</span>
+              <span className="code">ANY COLOUR</span>
+              <span className="title">{d.name}</span>
             </div>
-            {val}
-            <div className="stamp-any">ANYTHING COUNTS</div>
-            <div className="name">{d.name}</div>
-            <div className="rule">{ruleOf(d)}</div>
+            <div className="any-body">
+              <div className="any-stamp">ANYTHING COUNTS</div>
+              <p>{ruleOf(d)}</p>
+            </div>
           </div>
         );
       const [a, b] = d.colours!;
       return (
-        <div className="face cross" style={{ "--a": COLOUR[a].hex, "--b": COLOUR[b].hex, "--ia": COLOUR[a].ink, "--ib": COLOUR[b].ink } as CSSProperties}>
-          <div className="split" />
-          {val}
-          <div className="duo">
-            <SubjectIcon colour={a} size={34} />
-            <span className="flip">⇄</span>
-            <SubjectIcon colour={b} size={34} />
+        <div className="face prop wild" style={{ "--a": COLOUR[a].hex, "--b": COLOUR[b].hex, "--ta": COLOUR[a].ink, "--tb": COLOUR[b].ink } as CSSProperties}>
+          <Badge v={d.value} />
+          <div className="band a">
+            <span className="code">{d.code} · CROSS-LISTED</span>
+            <span className="title">{d.name}</span>
           </div>
-          <div className="name">{d.name}</div>
-          <div className="tags">
-            <span style={{ background: COLOUR[a].hex, color: COLOUR[a].ink }}>{COLOUR[a].short}</span>
-            <span style={{ background: COLOUR[b].hex, color: COLOUR[b].ink }}>{COLOUR[b].short}</span>
+          <div className="half">
+            <span className="hl">{COLOUR[a].short}</span>
+            <FeeLine c={a} />
+          </div>
+          <div className="flip">⇅</div>
+          <div className="half rot">
+            <span className="hl">{COLOUR[b].short}</span>
+            <FeeLine c={b} />
+          </div>
+          <div className="band b rot">
+            <span className="title">{d.name}</span>
           </div>
         </div>
       );
@@ -128,13 +175,12 @@ export function CardFace({ k }: { k: string }) {
       const tutor = !!d.any;
       const [a, b] = d.colours ?? [];
       return (
-        <div className={`face oh ${tutor ? "tutor" : ""}`} style={a ? ({ "--a": COLOUR[a].hex, "--b": COLOUR[b].hex } as CSSProperties) : undefined}>
-          <div className="band">
-            <span>{tutor ? "Private Tutoring" : "Office Hours"}</span>
-          </div>
-          {val}
-          <div className="icon">
-            <OfficeIcon size={50} tutor={tutor} />
+        <div className={`face act oh ${tutor ? "tutor" : ""}`} style={a ? ({ "--a": COLOUR[a].hex, "--b": COLOUR[b].hex } as CSSProperties) : undefined}>
+          <Badge v={d.value} />
+          <div className="kind">{tutor ? "Office Hours card" : "Office Hours card"}</div>
+          <div className="disc">
+            <OfficeIcon size={30} tutor={tutor} />
+            <span>{tutor ? "PRIVATE TUTORING" : "OFFICE HOURS"}</span>
           </div>
           {!tutor && (
             <div className="tags">
@@ -142,22 +188,20 @@ export function CardFace({ k }: { k: string }) {
               <span style={{ background: COLOUR[b].hex, color: COLOUR[b].ink }}>{COLOUR[b].short}</span>
             </div>
           )}
-          <div className="rule">{ruleOf(d)}</div>
+          <p className="rule">{ruleOf(d)}</p>
         </div>
       );
     }
     case "action":
       return (
-        <div className={`face action a-${d.action}`} style={{ "--bg": ACTION_BG[d.action!] } as CSSProperties}>
-          <div className="band">
-            <span>Action</span>
+        <div className={`face act a-${d.action}`} style={{ "--t": ACTION_TINT[d.action!] } as CSSProperties}>
+          <Badge v={d.value} />
+          <div className="kind">Action card</div>
+          <div className="disc">
+            <ActionIcon id={d.action!} size={30} />
+            <span>{d.name}</span>
           </div>
-          {val}
-          <div className="icon">
-            <ActionIcon id={d.action!} size={54} />
-          </div>
-          <div className="name">{d.name}</div>
-          <div className="rule">{ruleOf(d)}</div>
+          <p className="rule">{ruleOf(d)}</p>
         </div>
       );
   }
@@ -167,7 +211,6 @@ export function CardBack() {
   return (
     <div className="face back">
       <CardBackArt />
-      <div className="back-title">Red Bird Diaries</div>
     </div>
   );
 }
@@ -182,6 +225,7 @@ export function Card({
   title,
   layout = true,
   className = "",
+  style,
 }: {
   k?: string | null;
   id?: string;
@@ -192,6 +236,7 @@ export function Card({
   title?: string;
   layout?: boolean;
   className?: string;
+  style?: CSSProperties;
 }) {
   return (
     <motion.button
@@ -201,11 +246,11 @@ export function Card({
       className={`card ${small ? "small" : ""} ${selected ? "sel" : ""} ${dim ? "dim" : ""} ${onClick ? "tap" : ""} ${className}`}
       onClick={onClick}
       disabled={!onClick}
-      title={title ?? (k && DEFS[k] ? DEFS[k].name : undefined)}
-      initial={layout ? { opacity: 0, y: 30, scale: 0.8 } : false}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ type: "spring", stiffness: 420, damping: 30 }}
-      whileHover={onClick ? { y: -8 } : undefined}
+      title={title ?? (k && DEFS[k] ? `${DEFS[k].code ? DEFS[k].code + " " : ""}${DEFS[k].name}` : undefined)}
+      initial={layout ? { opacity: 0, y: 24 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      style={style as MotionStyle}
     >
       {k ? <CardFace k={k} /> : <CardBack />}
     </motion.button>
