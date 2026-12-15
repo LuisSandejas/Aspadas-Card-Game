@@ -15,6 +15,7 @@ import { Codex } from "./screens/Codex";
 import { HowTo, Results, Settings, type Reward } from "./screens/Meta";
 import { audio } from "./audio";
 import { CardSetProvider } from "./art/sets";
+import { AtlasImage } from "./art/AtlasImage";
 
 type Ctx =
   | { kind: "campaign"; ch: Chapter }
@@ -67,6 +68,16 @@ export function App() {
       window.removeEventListener("keydown", go);
     };
   }, []);
+
+  // the music follows the scene: calm airs on the menus and the map, others at war
+  useEffect(() => {
+    if (screen.k === "results") return;
+    if (screen.k === "battle") {
+      const c = screen.ctx;
+      const boss = (c.kind === "campaign" && c.ch.foe === "sombra") || (c.kind === "skirmish" && c.o.foe === "sombra" && c.o.level === "warlord");
+      audio.setScene(boss ? "boss" : "battle");
+    } else audio.setScene(screen.k === "campaign" ? "map" : "menu");
+  }, [screen]);
 
   const me = (): SeatInfo => ({
     name: profile.name,
@@ -293,6 +304,10 @@ export function App() {
   return (
     <CardSetProvider value={profile.cardSet ?? "kapuluan"}>
       <div className={`app set-${profile.cardSet ?? "kapuluan"}`}>
+        <div className="app-bg" aria-hidden>
+          <AtlasImage variant="table" />
+        </div>
+        <div className="app-shade" aria-hidden />
         <AnimatePresence mode="wait">{body}</AnimatePresence>
       </div>
     </CardSetProvider>

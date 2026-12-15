@@ -1,122 +1,133 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" style="background:#0c0a0b">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Two Games</title>
-<meta name="theme-color" content="#120d0a" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0a0b">
+<title>Two Games · Aspadas and B-SIDE</title>
+<meta name="description" content="Two games under one roof. Aspadas, a strategy card game of the old islands, and B-SIDE, a song naming duel against an alien who only knows chart hits.">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="preload" href="/assets/portal/uncial.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/pixelify-sans.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Old B-SIDE share links (/?vs=CODE) still lead to the duel they were made for.
+  (function () {
+    var q = location.search;
+    if (/[?&](vs|autotest)\b/.test(q)) location.replace('/bside/' + q + location.hash);
+  })();
+</script>
 <style>
-  /* A threshold of two doors: Aspadas upon the left, B-Side upon the right.
-     Everything here is inline, so it keeps the site's content policy. */
-  :root { --split: 50%; }
-  * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; background: #0d0b0e; overflow: hidden; }
-  body { font-family: Georgia, "Times New Roman", serif; color: #f2e8d2; }
-  .door { position: fixed; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-decoration: none; transition: width .7s cubic-bezier(.22,1,.36,1), transform 1s cubic-bezier(.7,0,.3,1), opacity .6s; overflow: hidden; }
-  .left { left: 0; width: var(--split); background:
-      radial-gradient(120% 80% at 40% 40%, #5a3a1c 0%, #2a1a0e 60%, #140c07 100%); }
-  .right { right: 0; width: calc(100% - var(--split)); background:
-      radial-gradient(120% 80% at 60% 40%, #2a2546 0%, #151325 60%, #0b0a14 100%); }
-  .left::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px); pointer-events: none; }
-  .right::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(95,217,240,.04) 0 1px, transparent 1px 4px); pointer-events: none; }
-  .seam { position: fixed; top: 0; bottom: 0; left: var(--split); width: 2px; transform: translateX(-1px); background: linear-gradient(#caa04a, #f6b75a 50%, #5fd9f0); box-shadow: 0 0 18px rgba(246,183,90,.6); transition: left .7s cubic-bezier(.22,1,.36,1), opacity .4s; z-index: 2; }
-  .inner { position: relative; text-align: center; padding: 24px; max-width: 420px; transition: transform .7s cubic-bezier(.22,1,.36,1); }
-  .mark { width: 120px; height: 120px; margin: 0 auto 18px; }
-  .name { font-size: clamp(34px, 6vw, 64px); letter-spacing: .14em; font-weight: 700; }
-  .left .name { color: #e9c874; text-shadow: 0 2px 0 #3a230e, 0 0 24px rgba(233,200,116,.25); font-variant: small-caps; }
-  .right .name { font-family: "Trebuchet MS", Arial, sans-serif; color: #f1ece4; letter-spacing: .22em; text-shadow: 0 0 22px rgba(95,217,240,.35); }
-  .left .sub { color: #e6d3a8; }
-  .door { color: inherit; }
-  .sub { margin-top: 10px; font-size: clamp(14px, 1.6vw, 18px); opacity: .8; font-style: italic; }
-  .right .sub { font-style: normal; font-family: "Trebuchet MS", Arial, sans-serif; color: #b3aec6; }
-  .enter { display: inline-block; margin-top: 26px; padding: 10px 26px; border-radius: 999px; font-size: 14px; letter-spacing: .2em; text-transform: uppercase; transition: background .3s, color .3s; }
-  .left .enter { border: 1px solid #caa04a; color: #e9c874; }
-  .right .enter { border: 1px solid #5fd9f0; color: #5fd9f0; font-family: "Trebuchet MS", Arial, sans-serif; }
-  .left:hover .enter, .left:focus-visible .enter { background: #caa04a; color: #1a110b; }
-  .right:hover .enter, .right:focus-visible .enter { background: #5fd9f0; color: #0b0a14; }
-  @media (hover: hover) {
-    body.l { --split: 58%; }
-    body.r { --split: 42%; }
+  @font-face { font-family: "Uncial Antiqua"; src: url("/assets/portal/uncial.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "IM Fell English"; font-style: italic; src: url("/assets/portal/fell-italic.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "IM Fell English SC"; src: url("/assets/portal/fell-sc.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Pixelify Sans"; src: url("/assets/fonts/pixelify-sans.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Chakra Petch"; font-weight: 400; src: url("/assets/fonts/chakra-petch-400.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Chakra Petch"; font-weight: 600; src: url("/assets/fonts/chakra-petch-600.woff2") format("woff2"); font-display: swap; }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0a0b; }
+  body { color: #f2e8d2; -webkit-font-smoothing: antialiased; }
+  .split { position: fixed; inset: 0; display: flex; }
+  .door {
+    position: relative; flex: 1 1 50%; display: grid; place-items: center; overflow: hidden; text-decoration: none; color: inherit;
+    transition: flex-grow .9s cubic-bezier(.22,1,.36,1), filter .6s;
   }
-  /* the doors part when a game is chosen, and that game loads behind them */
-  body.go-l .right, body.go-r .left { opacity: 0; }
-  body.go-l .left { width: 100%; }
-  body.go-r .right { width: 100%; }
-  body.go-l .seam, body.go-r .seam { opacity: 0; }
-  .loading { position: fixed; left: 0; right: 0; bottom: 8vh; text-align: center; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; opacity: 0; transition: opacity .5s .4s; z-index: 3; }
-  body.go-l .loading, body.go-r .loading { opacity: .8; }
-  .loading i { display: inline-block; width: 6px; height: 6px; margin: 0 4px; border-radius: 50%; background: currentColor; animation: b 1.2s infinite ease-in-out; }
-  .loading i:nth-child(2) { animation-delay: .15s; } .loading i:nth-child(3) { animation-delay: .3s; }
-  @keyframes b { 0%, 80%, 100% { transform: scale(.4); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
-  @media (max-width: 640px) {
-    .left { width: 100%; height: 50%; bottom: auto; }
-    .right { width: 100%; height: 50%; top: auto; }
-    .seam { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; transform: translateY(-1px); background: linear-gradient(90deg, #caa04a, #f6b75a 50%, #5fd9f0); }
-    .mark { width: 72px; height: 72px; margin-bottom: 10px; }
-    .enter { margin-top: 14px; }
-    body.go-l .left, body.go-r .right { height: 100%; }
+  .split:hover .door { flex-grow: .8; filter: brightness(.7) saturate(.8); }
+  .split .door:hover, .split .door:focus-visible { flex-grow: 1.35; filter: none; }
+  .door:focus-visible { outline: none; }
+  .art { position: absolute; inset: -3%; background-size: cover; background-position: center; transition: transform 8s ease-out; }
+  .door:hover .art { transform: scale(1.06); }
+
+  /* Aspadas: an old map by candlelight */
+  .left .art { background-image: url("/assets/portal/aspadas-map.jpg"); filter: sepia(.2) brightness(.78); }
+  .left .veil { position: absolute; inset: 0; background:
+      radial-gradient(ellipse 70% 60% at 50% 48%, rgba(255,196,120,.16), transparent 70%),
+      radial-gradient(ellipse at 50% 50%, rgba(16,9,4,.25) 35%, rgba(12,7,3,.9) 100%); }
+  .left .word { font: 400 clamp(52px, 8vw, 112px)/1 "Uncial Antiqua", Georgia, serif; letter-spacing: .01em;
+      background: linear-gradient(176deg, #fff2c4 0%, #f2d07a 26%, #b88a2e 52%, #f0cf7f 70%, #9c6c1f 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(40,22,6,.9)) drop-shadow(0 10px 28px rgba(0,0,0,.7)); }
+  .left .sub { font: italic 400 clamp(16px, 1.7vw, 21px)/1.4 "IM Fell English", Georgia, serif; color: #f0e0bc; text-shadow: 0 2px 10px #000; }
+  .left .enter { font: 400 clamp(16px, 1.4vw, 19px) "IM Fell English SC", Georgia, serif; letter-spacing: .06em; color: #ffe0a0; border: 1px solid rgba(233,190,110,.65); background: rgba(20,12,6,.55); }
+  .left:hover .enter { background: #d9b062; color: #24160a; }
+
+  /* B-SIDE: a night street under a saucer */
+  .right { background: #12141c; }
+  .right .art { background-image: url("/assets/og.png"); image-rendering: pixelated; filter: brightness(.62) saturate(1.1); }
+  .right .veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(18,20,28,.15) 30%, rgba(10,11,18,.92) 100%),
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px); background-size: auto, 100% 4px; }
+  .right .word { font: 400 clamp(56px, 8.5vw, 120px)/1 "Pixelify Sans", "Trebuchet MS", sans-serif; letter-spacing: .04em; color: #ece8df; text-shadow: 4px 4px 0 #6a2b3a, 8px 8px 0 #2a1c2c; }
+  .right .word span { color: #ff5a4f; }
+  .right .sub { font: 400 clamp(14px, 1.4vw, 18px)/1.4 "Chakra Petch", "Trebuchet MS", sans-serif; color: #c9c6d8; letter-spacing: .02em; }
+  .right .enter { font: 600 clamp(13px, 1.1vw, 15px) "Chakra Petch", "Trebuchet MS", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #1a1408; background: #f2b24c; border: 0; border-radius: 0 !important; box-shadow: 4px 4px 0 #6a3a12; }
+  .right:hover .enter { background: #3fe0ff; box-shadow: 4px 4px 0 #1a5a6a; }
+
+  .inner { position: relative; z-index: 2; text-align: center; padding: 24px; max-width: 34rem; display: grid; justify-items: center; gap: 14px; }
+  .enter { display: inline-block; margin-top: 10px; padding: 11px 28px; border-radius: 999px; transition: background .3s, color .3s, box-shadow .3s; }
+  .tag { font: 400 12px "Chakra Petch", sans-serif; letter-spacing: .3em; text-transform: uppercase; opacity: .6; }
+  .left .tag { font: italic 400 15px "IM Fell English", Georgia, serif; letter-spacing: .04em; text-transform: none; opacity: .75; color: #e8d6ae; }
+
+  .seam { position: fixed; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-1px); z-index: 4; pointer-events: none; display: none; }
+  .head { position: fixed; top: 18px; left: 0; right: 0; z-index: 5; text-align: center; pointer-events: none; font: 400 12px "Chakra Petch", sans-serif; letter-spacing: .4em; text-transform: uppercase; color: rgba(242,232,210,.55); }
+
+  /* the doors part when a game is chosen */
+  .curtain { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: grid; place-items: center; opacity: 0; transition: opacity .45s ease; background: #0c0a0b; }
+  .curtain p { margin: 0; font: 400 14px "Chakra Petch", sans-serif; letter-spacing: .35em; text-transform: uppercase; color: rgba(242,232,210,.7); }
+  .curtain.aspadas p { font: italic 400 20px "IM Fell English", Georgia, serif; letter-spacing: .02em; text-transform: none; color: #e9cf96; }
+  .curtain.on { opacity: 1; pointer-events: auto; }
+  .curtain i { display: block; width: 46px; height: 46px; margin: 0 auto 16px; border-radius: 50%; border: 2px solid rgba(242,232,210,.15); border-top-color: #d9b062; animation: spin 1s linear infinite; }
+  .curtain.bside i { border-top-color: #3fe0ff; border-radius: 0; animation: spin 1.2s steps(8) infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 760px), (max-aspect-ratio: 3/4) {
+    .split { flex-direction: column; }
+    .split:hover .door, .split .door:hover { flex-grow: 1; filter: none; }
+    .inner { gap: 8px; padding: 18px; }
+    .enter { margin-top: 4px; }
+    .head { top: auto; bottom: 50%; transform: translateY(50%); background: rgba(12,10,11,.85); padding: 6px 0; font-size: 10px; }
   }
-  @media (prefers-reduced-motion: reduce) { .door, .seam, .inner { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
-  <a class="door left" href="/aspadas/" data-side="l" aria-label="Play Aspadas">
+<div class="head">Two games · choose your door</div>
+<main class="split">
+  <a class="door left" href="/aspadas/" data-game="aspadas" aria-label="Play Aspadas">
+    <div class="art"></div><div class="veil"></div>
     <div class="inner">
-      <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
-        <g fill="none" stroke="#caa04a" stroke-width="2">
-          <circle cx="60" cy="60" r="54" />
-          <circle cx="60" cy="60" r="48" stroke-dasharray="3 4" />
-        </g>
-        <g fill="#caa04a" stroke="#3a230e" stroke-width="1.2">
-          <path d="M60 14 L66 46 L60 52 L54 46 Z" /><path d="M60 106 L66 74 L60 68 L54 74 Z" />
-          <path d="M14 60 L46 54 L52 60 L46 66 Z" /><path d="M106 60 L74 54 L68 60 L74 66 Z" />
-          <path d="M28 28 L52 50 L50 52 Z" /><path d="M92 28 L68 50 L70 52 Z" /><path d="M28 92 L52 70 L50 68 Z" /><path d="M92 92 L68 70 L70 68 Z" />
-        </g>
-        <circle cx="60" cy="60" r="11" fill="#8e2a1e" stroke="#caa04a" stroke-width="2" />
-        <text x="60" y="65" text-anchor="middle" font-family="Georgia, serif" font-size="14" font-weight="700" fill="#f2e8d2">A</text>
-      </svg>
-      <div class="name">Aspadas</div>
-      <div class="sub">A war of cards upon the islands of the Periphery</div>
-      <span class="enter">Enter</span>
+      <span class="tag">A tale from the Periphery</span>
+      <div class="word">Aspadas</div>
+      <div class="sub">A strategy card game of datus, coin and cunning, played upon an old map of the islands.</div>
+      <span class="enter">Enter the Tale</span>
     </div>
   </a>
-  <a class="door right" href="/bside/" data-side="r" aria-label="Play B-Side">
+  <a class="door right" href="/bside/" data-game="bside" aria-label="Play B-SIDE">
+    <div class="art"></div><div class="veil"></div>
     <div class="inner">
-      <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
-        <circle cx="60" cy="60" r="52" fill="#12101e" stroke="#5fd9f0" stroke-width="2" />
-        <circle cx="60" cy="60" r="40" fill="none" stroke="#2a2546" stroke-width="1.5" />
-        <circle cx="60" cy="60" r="30" fill="none" stroke="#2a2546" stroke-width="1.5" />
-        <circle cx="60" cy="60" r="20" fill="#f6b75a" />
-        <circle cx="60" cy="60" r="4" fill="#12101e" />
-      </svg>
-      <div class="name">B-SIDE</div>
-      <div class="sub">The other side of the record</div>
-      <span class="enter">Enter</span>
+      <span class="tag">Daily song duel</span>
+      <div class="word">B<span>-</span>SIDE</div>
+      <div class="sub">Name real songs. Fight off an alien boss that only knows chart hits.</div>
+      <span class="enter">Play</span>
     </div>
   </a>
-  <div class="seam" aria-hidden="true"></div>
-  <div class="loading" aria-live="polite"><span id="msg">Loading</span> <i></i><i></i><i></i></div>
-  <script>
-    // Leaning toward a door widens it; choosing one parts the curtain and
-    // loads that game while the chosen half fills the screen.
-    (function () {
-      var body = document.body;
-      var doors = document.querySelectorAll(".door");
-      doors.forEach(function (d) {
-        d.addEventListener("mouseenter", function () { body.classList.add(d.dataset.side); });
-        d.addEventListener("mouseleave", function () { body.classList.remove(d.dataset.side); });
-        d.addEventListener("click", function (e) {
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-          e.preventDefault();
-          body.classList.add("go-" + d.dataset.side);
-          document.getElementById("msg").textContent = d.dataset.side === "l" ? "The cards are being dealt" : "Loading";
-          var href = d.getAttribute("href");
-          setTimeout(function () { location.href = href; }, 650);
-        });
+</main>
+<div class="curtain" id="curtain"><div><i></i><p id="curtain-text"></p></div></div>
+<script>
+  (function () {
+    var c = document.getElementById('curtain'), t = document.getElementById('curtain-text');
+    document.querySelectorAll('.door').forEach(function (d) {
+      d.addEventListener('click', function (e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        var g = d.getAttribute('data-game');
+        c.className = 'curtain on ' + g;
+        t.textContent = g === 'aspadas' ? 'The map is unrolled, and the cards are dealt' : 'Tuning in';
+        var href = d.getAttribute('href');
+        setTimeout(function () { location.href = href; }, 420);
       });
-      // coming back with the browser's back button should show both doors again
-      window.addEventListener("pageshow", function () { body.className = ""; });
-    })();
-  </script>
+    });
+    window.addEventListener('pageshow', function () { c.className = 'curtain'; });
+  })();
+</script>
 </body>
 </html>

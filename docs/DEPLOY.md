@@ -37,7 +37,7 @@ bside/              B-Side, if the portal takes the root
 
 There are two ways to arrange the root:
 
-**A. The portal at the root (recommended for "a website with two games").**
+**A. The portal at the root (recommended for "a website with two games"; this is what is live now).**
 Move B-Side's `index.html` into `bside/index.html`, put `portal/index.html` at
 the root, and copy `dist-web/` into `aspadas/`. Then:
 
@@ -74,3 +74,16 @@ npx vite preview --mode web --outDir dist-web --base /aspadas/
 
 Open the printed address with `/aspadas/` at the end. For tables from afar,
 open it in two browsers, host in one, and join with the code in the other.
+
+## Updating the live site
+
+The B-Side repository deploys on every push to `main`. To ship a new Aspadas build:
+
+```
+npm run build:web
+rm -rf ../b-side/aspadas && cp -r dist-web ../b-side/aspadas
+cp portal/index.html ../b-side/index.html
+```
+
+then commit and push B-Side's `main`. The portal also needs `assets/portal/`
+(the map picture and three fonts) which is already in that repository.

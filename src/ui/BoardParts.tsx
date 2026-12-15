@@ -189,7 +189,25 @@ export const Hand = memo(function Hand(props: {
           const lift = Math.abs(i - mid) * Math.abs(i - mid) * Math.min(1.6, 14 / n);
           const sel = props.selected.includes(c.id);
           return (
-            <div key={c.id} className={`hand-slot ${sel ? "sel" : ""}`} style={{ ["--rot" as any]: `${rot}deg`, ["--lift" as any]: `${lift}px`, zIndex: sel ? 50 : i }}>
+            <div
+              key={c.id}
+              className={`hand-slot ${sel ? "sel" : ""}`}
+              style={{ ["--rot" as any]: `${rot}deg`, ["--lift" as any]: `${lift}px`, zIndex: sel ? 50 : i }}
+              onPointerMove={(e) => {
+                if (e.pointerType !== "mouse") return;
+                const r = e.currentTarget.getBoundingClientRect();
+                const x = (e.clientX - r.left) / r.width - 0.5;
+                const y = (e.clientY - r.top) / r.height - 0.5;
+                e.currentTarget.style.setProperty("--tx", `${(-y * 14).toFixed(1)}deg`);
+                e.currentTarget.style.setProperty("--ty", `${(x * 16).toFixed(1)}deg`);
+                e.currentTarget.style.setProperty("--gx", `${((x + 0.5) * 100).toFixed(0)}%`);
+                e.currentTarget.style.setProperty("--gy", `${((y + 0.5) * 100).toFixed(0)}%`);
+              }}
+              onPointerLeave={(e) => {
+                e.currentTarget.style.setProperty("--tx", "0deg");
+                e.currentTarget.style.setProperty("--ty", "0deg");
+              }}
+            >
               <CardView
                 card={c}
                 rules={props.rules}

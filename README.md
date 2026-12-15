@@ -68,7 +68,7 @@ src/ai/       Recruit/Veteran heuristic AI + Warlord Monte-Carlo search (runs in
 src/game/     match controllers: local/AI/hot-seat host and remote guest
 src/net/      transports (live room, Supabase, WebSocket relay, BroadcastChannel), wire format, crypto, lobby
 src/data/     story, generals, campaign, ranks, medals, profile storage
-src/ui/       React + framer-motion UI, all-vector art, WebAudio sound and music
+src/ui/       React + framer-motion UI, vector art, a hand-inked map of the isles (art/Atlas.tsx), recorded music and sound (audio.ts)
 sim/          balance simulator, variant studies, AI tuner
 server/       Node relay + static server
 portal/       the split loading page that leads to Aspadas or B-Side
@@ -79,8 +79,11 @@ tests/        engine tests
 
 - **Story.** All characters, chapter text and voice lines live in `src/data/story.ts`, ready to be replaced with the canon of *On The Periphery*. The generals are an homage to the islands: a kapitan of the watchtower, a bagani of the hill folk, a dayang of the port, a keeper of the bamboo scrolls, a babaylan of the mountain shrine, and the Pale Regent of the empire. All in game text is written in an old, storyteller's tongue, with no dashes.
 - **Art.** All illustrations are vector SVG in the manner of hand coloured engravings (`src/ui/art/`), with procedurally generated parchment. Nothing is pixel art, so everything stays crisp at any size.
-- **Sound.** Every sound effect and the music are synthesised live with WebAudio. The music is a quiet kundiman: a plucked guitar in three four time, a melody that turns from the minor to the major, and now and then a bandurria's tremolo. There are no audio files.
+- **Sound.** Recorded music, chosen per scene (the menu, the map, battle, the last chapter), fades in and out with a rest of silence between pieces, and victory and defeat each have their own short theme. Card, coin, cloth and blade sounds are real recordings with small variations in pitch so no two plays sound the same. Files live in `public/audio/`.
+- **The map.** The isles are drawn in the manner of an old fantasy atlas: inked coastlines with water lines, hatched mountains, round tree forests, rivers, roads, a compass and red and black lettering. It is drawn once from a seed and kept as a picture for speed.
 
 ## Licences
 
-Code © the project owner. Bundled fonts (Cinzel, Cinzel Decorative and EB Garamond) are used under the SIL Open Font License 1.1.
+Code © the project owner. Bundled fonts (IM Fell English, IM Fell English SC, Uncial Antiqua, Almendra, Almendra SC and EB Garamond) are used under the SIL Open Font License 1.1.
+
+Music by Kevin MacLeod (incompetech.com): Teller of the Tales, Midnight Tale, Morning, Lord of the Land, Pippin the Hunchback, Angevin B, Tempting Secrets, Heroic Age and Dark Times. Licensed under Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0). Sound effects by Kenney (kenney.nl), CC0.

@@ -192,6 +192,12 @@ export function Settings({ profile, update, onBack }: { profile: Profile; update
               Forget all deeds
             </Btn>
           )}
+          <h3>Those who made the music</h3>
+          <p className="small credits">
+            The airs that play in Aspadas are by Kevin MacLeod: <i>Teller of the Tales</i>, <i>Midnight Tale</i>, <i>Morning</i>, <i>Lord of the Land</i>, <i>Pippin the Hunchback</i>, <i>Angevin B</i>,
+            <i> Tempting Secrets</i>, <i>Heroic Age</i> and <i>Dark Times</i>. They are found at incompetech.com and are shared under the Creative Commons Attribution 4.0 licence.
+            The sounds of cards, coin and pages are by Kenney, given freely to all.
+          </p>
         </section>
       </div>
     </Screen>

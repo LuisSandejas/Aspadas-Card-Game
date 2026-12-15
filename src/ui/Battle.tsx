@@ -5,7 +5,7 @@ import { type Card, cardFromId, cardName } from "../engine/cards";
 import { type Action, type GameState, type Target, HIDDEN, powerOf, teamPower } from "../engine/game";
 import { rulesOf, type MatchClient } from "../game/match";
 import { GENERALS, TIPS } from "../data/story";
-import { MapArt } from "./art/MapArt";
+import { AtlasImage } from "./art/AtlasImage";
 import { CardBack } from "./art/CardFace";
 import { FieldRows, Hand, OppHand, PowerSeal, SeatBanner } from "./BoardParts";
 import { DecreeModal, PickModal, promptFor } from "./Decisions";
@@ -264,9 +264,10 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
   return (
     <div className={`battle seats-${view.seats.length}`}>
       <div className="battle-bg">
-        <MapArt variant="board" />
+        <AtlasImage variant="table" />
       </div>
       <div className="table-felt" />
+      <div className="table-candle" />
       <LayoutGroup>
         {/* ── top: the enemy ─────────────────────────────────────── */}
         <div className="side top">

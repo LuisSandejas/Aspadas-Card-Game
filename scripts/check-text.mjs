@@ -30,6 +30,10 @@ for (const file of files) {
     problems++;
   };
   const isCode = (node) => {
+    // markup, style sheets and lists of class names are code, whatever they hold
+    const raw = node.getText();
+    if (/[{}<>]|^.@/.test(raw)) return true;
+    if (/^[`"'][a-z0-9 ${}.-]*[`"']$/.test(raw.replace(/\$\{[^}]*\}/g, " "))) return true;
     for (let p = node.parent; p; p = p.parent) {
       if (ts.isJsxAttribute(p)) return CODE_ATTRS.has(p.name.getText()) || /^(style|on[A-Z])/.test(p.name.getText());
       if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) return true;

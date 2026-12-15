@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
-import { MapArt } from "../art/MapArt";
+import { AtlasTown, ATLAS_RED, MAP_H, MAP_W, PLACES, routePath } from "../art/Atlas";
+import { AtlasImage } from "../art/AtlasImage";
 import { Portrait } from "../art/Portrait";
 import { SuitEmblem } from "../art/Emblems";
 import { CAMPAIGN, GENERALS, type Chapter } from "../../data/story";
@@ -46,47 +47,56 @@ export function Campaign({ profile, onBack, onStart, setCommand }: { profile: Pr
   const g = GENERALS[ch.foe];
   const unlocked = (i: number) => i === 0 || profile.campaign.includes(CAMPAIGN[i - 1].id);
   const done = profile.campaign.includes(ch.id);
+  const reached = Math.min(CAMPAIGN.length - 1, profile.campaign.length);
 
   return (
     <motion.div className="campaign" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="campaign-map">
-        <MapArt variant="campaign">
-          {/* the road between chapters */}
-          <path
-            d={CAMPAIGN.map((c, i) => `${i ? "L" : "M"}${c.x * 16} ${c.y * 10}`).join(" ")}
-            fill="none"
-            stroke="#7a2a1c"
-            strokeWidth="5"
-            strokeDasharray="2 14"
-            strokeLinecap="round"
-            opacity="0.85"
-          />
+        <AtlasImage variant="campaign" />
+        <svg className="atlas atlas-overlay" viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="xMidYMid slice">
+          {/* the road already travelled, in red ink, and the road ahead, faint */}
+          <path d={routePath(CAMPAIGN.map((c) => c.id))} fill="none" stroke={ATLAS_RED} strokeWidth="2.2" strokeDasharray="2 7" strokeLinecap="round" opacity="0.35" />
+          {CAMPAIGN.length > 1 && reached > 0 && (
+            <motion.path
+              d={routePath(CAMPAIGN.slice(0, reached + 1).map((c) => c.id))}
+              fill="none"
+              stroke={ATLAS_RED}
+              strokeWidth="3.2"
+              strokeDasharray="10 7"
+              strokeLinecap="round"
+              initial={{ pathLength: 0 } as any}
+              animate={{ pathLength: 1 } as any}
+              transition={{ duration: 2.2, ease: "easeInOut", delay: 0.4 }}
+            />
+          )}
           {CAMPAIGN.map((c, i) => {
             const open = unlocked(i);
             const won = profile.campaign.includes(c.id);
+            const [x, y] = PLACES[c.id];
+            const below = c.id !== "c5" && c.id !== "c6";
             return (
               <g
                 key={c.id}
                 className={`ch-mark ${open ? "open" : "locked"} ${won ? "won" : ""} ${sel === i ? "sel" : ""}`}
-                transform={`translate(${c.x * 16} ${c.y * 10})`}
+                transform={`translate(${x} ${y})`}
                 onClick={() => {
                   audio.play("page");
                   setSel(i);
                 }}
               >
-                <circle r="46" className="ch-halo" />
-                <circle r="30" fill={won ? "#d4a948" : open ? "#8e2224" : "#6b5a44"} stroke="#2a1d13" strokeWidth="4" />
-                <circle r="24" fill="none" stroke="#f3dfa8" strokeWidth="1.6" opacity="0.8" />
-                <text y="10" textAnchor="middle" className="ch-num">
+                <circle r="44" fill="transparent" />
+                {sel === i && <path className="ch-ring" d="M-34 -6 C-36 -30 -6 -40 16 -34 C38 -28 42 -2 34 18 C24 38 -8 40 -24 28 C-36 18 -38 2 -30 -12" fill="none" stroke={ATLAS_RED} strokeWidth="2.6" strokeLinecap="round" />}
+                <AtlasTown x={0} y={6} s={1.35} red={won} />
+                <text className="ch-num" y={below ? -30 : 44} textAnchor="middle">
                   {c.num}
                 </text>
-                <text y="70" textAnchor="middle" className="map-label">
-                  {c.place}
+                <text className="ch-place" y={below ? 36 : -36} textAnchor="middle">
+                  {open ? c.place : ""}
                 </text>
               </g>
             );
           })}
-        </MapArt>
+        </svg>
       </div>
       <button className="back floating" onClick={onBack}>
         ‹ Back
@@ -125,7 +135,7 @@ export function Campaign({ profile, onBack, onStart, setCommand }: { profile: Pr
               <h4>Your Command</h4>
               <CommandPicker profile={profile} value={profile.chosenCommand} onChange={setCommand} />
               <Btn big onClick={() => setStory(true)}>
-                {done ? "Fight this battle anew" : "Set sail"}
+                {done ? "Fight this battle anew" : "March to battle"}
               </Btn>
             </>
           ) : (

@@ -63,10 +63,12 @@ export function PickModal({ d, rules, onPick }: { d: Extract<Decision, { kind: "
 }
 
 export function DecreeModal({ rules, onSuit }: { rules: Ruleset; onSuit: (s: Suit) => void }) {
+  const set = useCardSet();
   return (
     <motion.div className="modal-veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.div className="decree-modal" initial={{ y: 40, scale: 0.94 }} animate={{ y: 0, scale: 1 }}>
-        <h2>The Decree of the King</h2>
+        <h2>The Decree of the {ROYAL[set].K}</h2>
+        <p className="decree-sub">Name the suit whose power shall be heard once more.</p>
         <div className="decree-row">
           {(["O", "C", "L", "B"] as Suit[]).map((s) => (
             <button key={s} className={`decree s-${s}`} onClick={() => onSuit(s)}>
