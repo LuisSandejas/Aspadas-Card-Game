@@ -253,9 +253,25 @@ function removeFromArea(s: GameState, p: number, card: string): boolean {
   return false;
 }
 
-/** Keep the area honest after any change: honours only on completed groups. */
+/** Keep the area honest after any change: unfinished groups of one colour
+ *  are merged into each other (so a group that lost a card is refilled from a
+ *  spare group of the same colour), and honours stay only on completed groups. */
 function normalize(s: GameState, p: number) {
   const pl = s.players[p];
+  for (const colour of new Set(pl.groups.map((g) => g.colour))) {
+    for (;;) {
+      const open = pl.groups.filter((g) => g.colour === colour && g.cards.length > 0 && !isComplete(s, g)).sort((a, b) => b.cards.length - a.cards.length);
+      if (open.length < 2) break;
+      const into = open[0];
+      const from = open[open.length - 1];
+      // Move a real course first, so a Free Elective is never stranded alone.
+      const card = from.cards.find((c) => !isFree(s.deck[c])) ?? from.cards[0];
+      from.cards = from.cards.filter((c) => c !== card);
+      into.cards.push(card);
+      if (from.distinction && !into.distinction) (into.distinction = from.distinction), (from.distinction = undefined);
+      if (from.deans && !into.deans) (into.deans = from.deans), (from.deans = undefined);
+    }
+  }
   for (const g of pl.groups) {
     const ok = isComplete(s, g) && COLOUR[g.colour].honours;
     if (!ok || !g.distinction) {

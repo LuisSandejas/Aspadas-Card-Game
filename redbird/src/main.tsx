@@ -8,9 +8,11 @@ import "@fontsource/barlow/500.css";
 import "@fontsource/barlow/600.css";
 import "./styles.css";
 import { App } from "./App";
+import { UpdateNote } from "./Update";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
+    <UpdateNote />
   </StrictMode>,
 );

@@ -262,6 +262,21 @@ botGames(200, 5);
   check("random fuzzing: refused cleanly, cards conserved", ok);
 }
 
+// ── moving a cross-listed card out of a full group refills it from a spare group ──
+{
+  const s = rig([["C_green_0", "C_green_1", "C_green_2", "X_math_labs", "X_ai_math"], ["CR1"]]);
+  const id = (k: string) => s.players[0].hand.find((c) => s.deck[c] === k)!;
+  const [a, b, c, d, w] = [id("C_green_0"), id("C_green_1"), id("C_green_2"), id("X_math_labs"), id("X_ai_math")];
+  s.players[0].hand = [];
+  s.players[0].groups = [
+    { id: "GA", colour: "green", cards: [a, b, w] },
+    { id: "GB", colour: "green", cards: [c, d] },
+  ];
+  const t = apply(s, 0, { type: "move", card: w, colour: "darkblue" });
+  const reds = t.players[0].groups.filter((g) => g.colour === "green");
+  check("moving a wild out refills the group to complete", reds.some((g) => isComplete(t, g)) && reds.map((g) => g.cards.length).sort().join() === "1,3", JSON.stringify(reds.map((g) => g.cards.length)));
+}
+
 check("every card has a name", Object.values(DEFS).every((d) => d.name.length > 0));
 if (failures) {
   console.error(`\n${failures} failure(s)`);

@@ -52,7 +52,18 @@ export function handOptions(s: GameState, me: number, card: string, setFlow: (f:
   if (d.kind === "action") {
     const ok = playable(s, me, card);
     const a = d.action!;
-    const why = noPlays ?? (ok ? undefined : a === "surge" ? "Play with Office Hours" : a === "appeal" ? "Kept for when you are targeted" : "No target yet");
+    const done = s.players[me].groups.filter((g) => isComplete(s, g));
+    const honourWhy =
+      !done.length
+        ? "Needs a completed group"
+        : !done.some((g) => COLOUR[g.colour].honours)
+          ? "Sci Labs and Research can't hold honours"
+          : a === "deans"
+            ? "Needs a group with a Distinction"
+            : "Your groups already have one";
+    const why =
+      noPlays ??
+      (ok ? undefined : a === "surge" ? "Play with Office Hours" : a === "appeal" ? "Kept for when you are targeted" : a === "distinction" || a === "deans" ? honourWhy : "No target yet");
     opts.push({
       label: "Play",
       cls: "primary",

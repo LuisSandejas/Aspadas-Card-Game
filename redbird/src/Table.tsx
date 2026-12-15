@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { TokenIcon } from "./art";
 import { audio } from "./audio";
 import { Card, CardFace } from "./Card";
-import { DEFS, placeColours } from "./engine/cards";
-import { type Action, type GameState, PLAYS, completedColours } from "./engine/game";
+import { COLOUR, DEFS, placeColours } from "./engine/cards";
+import { type Action, type GameState, PLAYS, completedColours, isComplete } from "./engine/game";
 import { Effects } from "./Effects";
 import { Graduation } from "./Graduation";
 import { Prompts } from "./Prompts";
@@ -120,9 +120,17 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
       if (!bank) return say("Courses can't be banked. Drop it on your courses.");
       return bank.off ? say(bank.off) : (audio.play("bank"), bank.on());
     }
-    if (t.startsWith("g:") && (d.kind === "course" || d.kind === "cross")) {
-      const col = t.slice(2) as never;
-      if (placeColours(k).includes(col)) return act({ type: "place", card: c, colour: col });
+    if (t.startsWith("g:")) {
+      const [, col, gid] = t.split(":");
+      if ((d.kind === "course" || d.kind === "cross") && placeColours(k).includes(col as never)) return act({ type: "place", card: c, colour: col as never });
+      // Honours go straight onto the group they are dropped on.
+      if (d.action === "distinction" || d.action === "deans") {
+        const g = mine.groups.find((x) => x.id === gid);
+        if (g && !COLOUR[g.colour].honours) return say(`${COLOUR[g.colour].short} groups can't hold a Distinction or Dean's List.`);
+        if (g && !isComplete(s, g)) return say("Finish this group first: honours go on completed groups.");
+        if (g && d.action === "deans" && !g.distinction) return say("A Dean's List needs a Distinction on that group first.");
+        if (g) return act({ type: d.action, card: c, groupId: g.id });
+      }
     }
     if (t.startsWith("opp:") && d.action === "fine") return act({ type: "fine", card: c, target: +t.slice(4) });
     if (d.kind === "credit") return act({ type: "bank", card: c });
@@ -214,7 +222,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
               </div>
               <div className="groups">
                 {mine.groups.map((g) => (
-                  <div key={g.id} {...dz(`g:${g.colour}`, "group-drop")}>
+                  <div key={g.id} {...dz(`g:${g.colour}:${g.id}`, "group-drop")}>
                     <GroupView
                       s={s}
                       g={g}
@@ -289,20 +297,21 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
                 {myTurn ? "Your turn" : (waitText ?? "")}
               </motion.div>
             </AnimatePresence>
+            {pend && s.phase === "play" && (
+              <div className={`plays ${myTurn ? "" : "theirs"}`} data-testid="plays-left" style={{ ["--pc" as string]: seatColour(s.turn) }}>
+                {Array.from({ length: PLAYS }, (_, i) => (
+                  <i key={i} className={i < left ? "on" : ""} />
+                ))}
+                <span>
+                  {myTurn ? "" : `${s.players[s.turn].name.replace(/^Bot /, "")}: `}
+                  {left} play{left === 1 ? "" : "s"} left
+                </span>
+              </div>
+            )}
             {myTurn && (
-              <>
-                <div className="plays" data-testid="plays-left">
-                  {Array.from({ length: PLAYS }, (_, i) => (
-                    <i key={i} className={i < left ? "on" : ""} />
-                  ))}
-                  <span>
-                    {left} play{left === 1 ? "" : "s"} left
-                  </span>
-                </div>
-                <button className={`btn ${left === 0 ? "primary glow" : "ghost"} end`} onClick={() => (audio.play("click"), act({ type: "end" }))}>
-                  End turn
-                </button>
-              </>
+              <button className={`btn ${left === 0 ? "primary glow" : "ghost"} end`} onClick={() => (audio.play("click"), act({ type: "end" }))}>
+                End turn
+              </button>
             )}
           </div>
 
