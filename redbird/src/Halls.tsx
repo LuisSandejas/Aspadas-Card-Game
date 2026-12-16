@@ -105,7 +105,7 @@ export function HallInfo({ s, p, me, onClose }: { s: GameState; p: number; me: n
           : "Ready."
         : null;
   return (
-    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} onClick={onClose}>
+    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.12 } }} onClick={onClose}>
       <motion.div className="sheet small-sheet hall-info" initial={{ y: 20 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h3>{p === me ? "Your hall" : `${pl.name}'s hall`}</h3>
@@ -133,7 +133,7 @@ export function PeekSheet({ s, me, onClose }: { s: GameState; me: number; onClos
   if (t === undefined || t === null) return null;
   const hand = s.players[t].hand.filter((c) => s.deck[c]);
   return (
-    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} onClick={onClose}>
+    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.12 } }} onClick={onClose}>
       <motion.div className="sheet wide" initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h3 style={{ color: seatColour(t) }}>

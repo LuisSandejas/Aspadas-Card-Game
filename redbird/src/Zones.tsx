@@ -198,7 +198,7 @@ export function PlayedModal({ s, me, onClose }: { s: GameState; me: number; onCl
   const discards = [...s.discard].reverse();
   const plays = s.log.filter((e) => e.key && VERB[e.t] && DEFS[e.key] && e.p !== undefined).reverse();
   return (
-    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} onClick={onClose}>
+    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.14 } }} onClick={onClose}>
       <motion.div className="sheet wide" initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h3>Cards played this term</h3>
@@ -238,7 +238,7 @@ export function AreaPeek({ s, p, me, onClose }: { s: GameState; p: number; me: n
   const pl = s.players[p];
   const total = pl.transcript.reduce((a, c) => a + valueOf(s, c), 0);
   return (
-    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} onClick={onClose}>
+    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.14 } }} onClick={onClose}>
       <motion.div className="sheet wide" initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h3 style={{ color: seatColour(p) }}>

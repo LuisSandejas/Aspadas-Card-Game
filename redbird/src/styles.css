@@ -2370,6 +2370,7 @@ h4 {
 }
 .toast {
   position: fixed;
+  pointer-events: none;
   left: 50%;
   bottom: calc(var(--hw) * 1.4 + 50px);
   translate: -50% 0;

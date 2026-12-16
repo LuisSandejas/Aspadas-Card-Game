@@ -417,7 +417,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
 
       <AnimatePresence>
         {confirmLeave && (
-          <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} onClick={() => setConfirmLeave(false)}>
+          <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.14 } }} onClick={() => setConfirmLeave(false)}>
             <motion.div className="sheet small-sheet" initial={{ scale: 0.96 }} animate={{ scale: 1 }} onClick={(e) => e.stopPropagation()}>
               <h3>Leave the table?</h3>
               <p className="hint">

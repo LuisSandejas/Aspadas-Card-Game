@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { ActionIcon, DebtChip, HallCrest } from "./art";
 import { audio } from "./audio";
@@ -51,7 +51,12 @@ export function Prompts({ s, me, act, hold }: { s: GameState; me: number; act: (
   useEffect(() => {
     if (mine) audio.play(d!.kind === "appeal" ? "gavel" : "open");
   }, [mine, d?.kind, s.n]);
-  return <AnimatePresence>{mine && <motion.div key={d!.kind + s.n} className="scrim prompt-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }}>{body(s, me, act)}</motion.div>}</AnimatePresence>;
+  // No exit animation: a leaving prompt that lingers (fast changes can strand one) would sit on top of the new one and eat its taps.
+  return mine ? (
+    <motion.div key={d!.kind + s.n} className="scrim prompt-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.14 }}>
+      {body(s, me, act)}
+    </motion.div>
+  ) : null;
 }
 
 function body(s: GameState, me: number, act: (a: Action) => void) {
