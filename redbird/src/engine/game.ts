@@ -136,7 +136,8 @@ export interface GameEvent {
     | "debt"
     | "settle"
     | "claw"
-    | "raid";
+    | "raid"
+    | "admin";
   p?: number;
   to?: number;
   key?: string;
@@ -1223,4 +1224,75 @@ export function viewFor(s: GameState, p: number): GameState {
 
 export function legalSummary(s: GameState, p: number): { plays: number; canAct: boolean } {
   return { plays: playsFor(s, s.turn) - s.plays, canAct: !!s.pending && s.pending.p === p };
+}
+
+// ── admin (host's own games only) ─────────────────────────────────────────
+export type AdminZone = "hand" | "bank" | "area" | "draw" | "discard";
+export type AdminOp =
+  | { op: "summon"; key: string; p: number; zone: AdminZone; colour?: Colour }
+  | { op: "move"; card: string; p: number; zone: AdminZone; colour?: Colour };
+
+/** Admin changes are made only between moves, so no half-finished move is left pointing at a card. */
+export const adminReady = (s: GameState) => s.phase === "play" && (!s.pending || s.pending.kind === "turn") && !s.hits.length && !s.placing.length;
+
+/** Where may this card be put? */
+export function adminZones(key: string): AdminZone[] {
+  const out: AdminZone[] = ["hand"];
+  if (bankable(key)) out.push("bank");
+  const k = DEFS[key]?.kind;
+  if (k === "course" || k === "cross") out.push("area");
+  out.push("draw", "discard");
+  return out;
+}
+
+function detach(s: GameState, card: string) {
+  s.draw = s.draw.filter((c) => c !== card);
+  s.discard = s.discard.filter((c) => c !== card);
+  s.players.forEach((pl, i) => {
+    pl.hand = pl.hand.filter((c) => c !== card);
+    pl.transcript = pl.transcript.filter((c) => c !== card);
+    removeFromArea(s, i, card);
+  });
+}
+
+/** Summon a card (a spare copy from the piles first, else a new one) or move one, then keep everything consistent. */
+export function adminApply(state: GameState, a: AdminOp): GameState {
+  const s = cloneState(state);
+  if (!adminReady(s)) fail("Wait for the current move to finish.");
+  const pl = s.players[a.p];
+  if (!pl) fail("No such player.");
+  let card: string;
+  if (a.op === "summon") {
+    if (!DEFS[a.key]) fail("No such card.");
+    const spare = s.draw.find((c) => s.deck[c] === a.key) ?? s.discard.find((c) => s.deck[c] === a.key);
+    if (spare) card = spare;
+    else {
+      let i = 1;
+      while (s.deck[`adm${i}`]) i++;
+      card = `adm${i}`;
+      s.deck[card] = a.key;
+    }
+  } else {
+    card = a.card;
+    if (!s.deck[card]) fail("No such card.");
+  }
+  const key = s.deck[card];
+  if (!adminZones(key).includes(a.zone)) fail(`${cn(s, card)} cannot go there.`);
+  let colour: Colour | undefined;
+  if (a.zone === "area") {
+    const opts = placeColours(key);
+    colour = a.colour && opts.includes(a.colour) ? a.colour : opts[0];
+    if (!colour) fail(`${cn(s, card)} cannot go in a course area.`);
+  }
+  detach(s, card);
+  if (a.zone === "hand") pl.hand.push(card);
+  else if (a.zone === "bank") pl.transcript.push(card);
+  else if (a.zone === "area") addToArea(s, a.p, card, colour!);
+  else if (a.zone === "draw") s.draw.unshift(card);
+  else s.discard.push(card);
+  for (let i = 0; i < s.players.length; i++) normalize(s, i);
+  const where = a.zone === "draw" ? "the top of the draw pile" : a.zone === "discard" ? "the discard pile" : `${pl.name}'s ${a.zone === "hand" ? "hand" : a.zone === "bank" ? "transcript" : COLOUR[colour!].short}`;
+  log(s, { t: "admin", key, text: `Admin: ${cn(s, card)} ${a.op === "summon" ? "summoned to" : "moved to"} ${where}.` });
+  advance(s);
+  return s;
 }

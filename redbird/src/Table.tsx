@@ -11,7 +11,9 @@ import { HallBadge, HallInfo, HallPick, PeekSheet, peeking } from "./Halls";
 import { Effects } from "./Effects";
 import { Graduation } from "./Graduation";
 import { Prompts } from "./Prompts";
-import type { Client } from "./room";
+import { type Client, HostRoom } from "./room";
+import { AdminPanel } from "./AdminPanel";
+import { isAdmin } from "./admin";
 import { seatColour, seatToken } from "./seats";
 import { type Flow, Sheet, handOptions } from "./Sheet";
 import { SoundToggles } from "./Sound";
@@ -414,6 +416,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
       </AnimatePresence>
 
       {s.phase === "over" && s.winner !== null && <Graduation s={s} me={me} client={client} onLeave={onLeave} />}
+      {client instanceof HostRoom && client.state && s.phase !== "over" && isAdmin() && <AdminPanel client={client} />}
 
       <AnimatePresence>
         {confirmLeave && (

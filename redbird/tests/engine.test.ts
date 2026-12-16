@@ -1,7 +1,7 @@
 // Red Bird Diaries engine tests: scripted rules + bot games + random fuzzing.
 import { ALL_DEFS, DEFS, type DeckMode, deckSize } from "../src/engine/cards";
 import { HALL_IDS, type HallId, TUNE } from "../src/engine/halls";
-import { type Action, type GameState, IllegalAction, type Rules, TOKEN, applyMut, apply, cloneState, completedColours, fee, handMax, isComplete, newGame, payables, playsFor, viewFor, waitingOn } from "../src/engine/game";
+import { type Action, type GameState, IllegalAction, adminApply, adminReady, type Rules, TOKEN, applyMut, apply, cloneState, completedColours, fee, handMax, isComplete, newGame, payables, playsFor, viewFor, waitingOn } from "../src/engine/game";
 import { botAction } from "../src/bot";
 
 let failures = 0;
@@ -522,6 +522,56 @@ const H = (h: HallId | null, h2: HallId | null = null) => ({ halls: [h, h2] as (
   const s = rig([["CR1"], ["CR1"]]);
   check("halls off: nobody has a hall", s.players.every((p) => !p.hall) && playsFor(s, 0) === 3);
 }
+// ══ Admin ═════════════════════════════════════════════════════════════════
+{
+  const where = (s: GameState) => {
+    const ids = [...s.draw, ...s.discard, ...s.players.flatMap((p) => [...p.hand, ...p.transcript, ...p.groups.flatMap((g) => [...g.cards, g.distinction, g.deans, g.pod].filter((x): x is string => !!x))])];
+    return { n: ids.length, unique: new Set(ids).size === ids.length };
+  };
+  let s = newGame({ players: [{ id: "a", name: "A" }, { id: "b", name: "B", bot: true }], seed: 11 });
+  const before = where(s);
+  check("admin: ready at the start of a turn", adminReady(s));
+  const credit = s.draw.find((c) => s.deck[c] === "CR5") ?? null;
+  s = adminApply(s, { op: "summon", key: "CR5", p: 0, zone: "bank" });
+  const after1 = where(s);
+  check("admin: summon takes a spare copy and keeps every card in one place", after1.unique && (credit ? after1.n === before.n : after1.n === before.n + 1) && s.players[0].transcript.some((c) => s.deck[c] === "CR5"));
+  const theirs = s.players[1].hand[0];
+  s = adminApply(s, { op: "move", card: theirs, p: 0, zone: "hand" });
+  check("admin: move a card from another hand", s.players[0].hand.includes(theirs) && !s.players[1].hand.includes(theirs) && where(s).unique);
+  let threw = false;
+  try {
+    adminApply(s, { op: "summon", key: "CR1", p: 0, zone: "area" });
+  } catch (e) {
+    threw = e instanceof IllegalAction;
+  }
+  check("admin: a credit cannot go in the course area", threw);
+  // Three full groups straight into the area: the player graduates.
+  const full = ["brown", "darkblue", "black"].flatMap((c) => ALL_DEFS.filter((d) => d.kind === "course" && d.colours?.[0] === c).map((d) => d.key));
+  for (const k of full) if (s.phase === "play") s = adminApply(s, { op: "summon", key: k, p: 0, zone: "area" });
+  check("admin: summoned groups complete and graduate", s.phase === "over" && s.winner === 0 && where(s).unique, `${s.phase} ${completedColours(s, 0).join()}`);
+  // Mid-move the panel waits.
+  const m = newGame({ players: [{ id: "a", name: "A" }, { id: "b", name: "B" }], seed: 12 });
+  m.pending = { kind: "pay", p: 1, to: 0, amount: 2, label: "x" };
+  check("admin: waits while a move is in progress", !adminReady(m));
+  // A game keeps playing to the end after a run of admin changes.
+  let g = newGame({ players: [{ id: "a", name: "A", bot: true }, { id: "b", name: "B", bot: true }], seed: 13 });
+  let steps = 0;
+  while (g.phase !== "over" && steps < 4000) {
+    steps++;
+    if (steps % 25 === 0 && adminReady(g)) {
+      const pick = ALL_DEFS[steps % ALL_DEFS.length].key;
+      g = adminApply(g, { op: "summon", key: pick, p: steps % 2, zone: "hand" });
+      const any = g.players[1 - (steps % 2)].hand[0];
+      if (any && adminReady(g)) g = adminApply(g, { op: "move", card: any, p: steps % 2, zone: "discard" });
+      continue;
+    }
+    const p = waitingOn(g)[0];
+    if (p === undefined) break;
+    g = apply(g, p, botAction(viewFor(g, p), p));
+  }
+  check("admin: a bot game with admin changes still finishes", g.phase === "over" && where(g).unique, `steps ${steps}`);
+}
+
 if (failures) {
   console.error(`\n${failures} failure(s)`);
   process.exit(1);

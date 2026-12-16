@@ -7,7 +7,7 @@
 //  Moves are never lost quietly: a friend's move carries an id and is sent
 //  again until the host's next table arrives; the host plays each id once.
 // ─────────────────────────────────────────────────────────────────────────────
-import { type Action, DEFAULT_RULES, type GameState, IllegalAction, type Rules, apply, newGame, upgrade, viewFor, waitingOn } from "./engine/game";
+import { type Action, type AdminOp, DEFAULT_RULES, type GameState, IllegalAction, type Rules, adminApply, apply, newGame, upgrade, viewFor, waitingOn } from "./engine/game";
 import { botAction } from "./bot";
 import { type Link, type NetMsg, openLink } from "./net";
 import { cryptoOk, deriveKey, makeKeys, open, seal, type KeyPair } from "../../src/net/crypto";
@@ -487,6 +487,24 @@ export class HostRoom implements Client {
         this.peerOf.set(pid, from);
         await this.pushTo(i);
       }
+    }
+  }
+
+  /** Admin tools touch only games against bots, never a table shared with other people. */
+  get adminAllowed(): boolean {
+    return this.seats.every((st, i) => i === this.me || !!st.bot);
+  }
+  admin(op: AdminOp): string | null {
+    if (!this.state) return "No game is running.";
+    if (!this.adminAllowed) return "Admin tools work only in games against bots.";
+    try {
+      this.state = adminApply(this.state, op);
+      this.error = null;
+      this.after();
+      return null;
+    } catch (e) {
+      if (!(e instanceof IllegalAction)) console.error(e);
+      return e instanceof IllegalAction ? e.message : "That did not work.";
     }
   }
 
