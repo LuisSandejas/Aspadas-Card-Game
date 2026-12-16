@@ -8,6 +8,8 @@ import {
   type GameState,
   type Group,
   TOKEN,
+  canTake,
+  guarded,
   completedColours,
   handMax,
   has,
@@ -95,7 +97,7 @@ export function botAction(s: GameState, p: number): Action {
 function sealWorth(s: GameState, p: number, g: Group): number {
   return (isComplete(s, g) ? 30 : validCount(s, g) * 3) + fee(s, g);
 }
-const sealed = (s: GameState, t: number, gid: string) => has(s, t, "h3") && s.players[t].seal === gid;
+const sealed = (s: GameState, t: number, gid: string) => (has(s, t, "h3") && s.players[t].seal === gid) || guarded(s, t, s.players[t].groups.find((g) => g.id === gid));
 
 function keepScore(s: GameState, p: number, c: string): number {
   const d = DEFS[key(s, c)];
@@ -232,10 +234,21 @@ function turn(s: GameState, p: number): Action {
   const myDone = completedColours(s, p);
   const HAND_MAX = handMax(s, p);
 
-  // Hall V: a free look at the leader's hand.
-  if (has(s, p, "h5") && powerReady(s, p) && s.turn === p) {
+  // Hall V: peek and take from the leader instead of drawing, when they hold plenty; otherwise draw.
+  if (me.held) {
     const t = opp.filter((i) => s.players[i].hand.length > 0).sort((a, b) => completedColours(s, b).length - completedColours(s, a).length || s.players[b].hand.length - s.players[a].hand.length)[0];
-    if (t !== undefined) return { type: "peek", target: t };
+    if (t !== undefined && (s.players[t].hand.length >= 5 || completedColours(s, t).length >= 2)) return { type: "peek", target: t };
+    return { type: "draw" };
+  }
+  if (canTake(s, p)) {
+    const th = s.players[me.peek!.target].hand.filter((c) => !!s.deck[c]);
+    const rank = (c: string) => {
+      const k = key(s, c);
+      const d = DEFS[k];
+      return (k === "A_appeal" ? 20 : 0) + (k === "A_transfer" || k === "A_priority" ? 15 : 0) + (d.kind === "course" || d.kind === "cross" ? 6 : 0) + d.value;
+    };
+    const best = th.sort((a, b) => rank(b) - rank(a))[0];
+    if (best) return { type: "take", card: best };
   }
   // Hall III: seal the group we would least like to lose.
   if (has(s, p, "h3") && !me.seal && powerReady(s, p) && me.groups.length) {
@@ -363,11 +376,11 @@ function turn(s: GameState, p: number): Action {
   // 6. Office Hours where it bites.
   const ohs = hand.filter((c) => DEFS[key(s, c)].kind === "oh");
   let bestOh: { card: string; g: Group; gain: number; target?: number } | null = null;
-  const hike = has(s, p, "h4") && !s.ohUsed;
+  const hike = has(s, p, "h4") ? TUNE.h4Add : 0;
   for (const c of ohs) {
     const tutor = key(s, c) === "OH_tutor";
     for (const g of ohGroups(s, p, c)) {
-      const f = hike ? fee(s, g) + Math.min(TUNE.h4Cap, fee(s, g) * (TUNE.h4Mult - 1)) : fee(s, g);
+      const f = fee(s, g) + hike;
       if (tutor) {
         const rich = opp.slice().sort((a, b) => tableWorth(s, b) - tableWorth(s, a))[0];
         const gain = Math.min(f, tableWorth(s, rich));

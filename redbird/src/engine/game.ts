@@ -25,6 +25,10 @@ export interface Group {
   deans?: string;
   /** No Mercy: a Study Pod, +2 cr on any group. */
   pod?: string;
+  /** Hall VIII: guarded while its owner's turn count equals this. */
+  guard?: number;
+  /** Hall VIII: the player who last saw this group complete. */
+  doneBy?: number;
 }
 
 export interface Player {
@@ -47,8 +51,12 @@ export interface Player {
   peek?: { target: number; turn: number } | null;
   /** Hall V: peeks taken this game. */
   peeks?: number;
-  /** Colours this player has ever completed (Hall VIII). */
+  /** Colours this player has ever completed. */
   finished?: Colour[];
+  /** Hall V: this turn's draw, held back while they choose to draw or peek. */
+  held?: number;
+  /** Hall V: has already taken a card from this turn's peek. */
+  took?: boolean;
 }
 
 /** No Mercy: a debt chip, owed by `from` to `to`, settled from the hand on `from`'s next turn. */
@@ -59,7 +67,7 @@ export interface Debt {
 }
 
 export type Hit =
-  | { kind: "pay"; from: number; to: number; amount: number; source: string; label: string }
+  | { kind: "pay"; from: number; to: number; amount: number; source: string; label: string; rent?: boolean }
   | { kind: "transfer"; from: number; to: number; groupId: string; source: string }
   | { kind: "snipe"; from: number; to: number; cardId: string; source: string; any?: boolean }
   | { kind: "swap"; from: number; to: number; mine: string; theirs: string; source: string }
@@ -100,7 +108,9 @@ export type Action =
   | { type: "discard"; cards: string[] }
   | { type: "hall"; hall: HallId }
   | { type: "seal"; groupId: string }
-  | { type: "peek"; target: number };
+  | { type: "peek"; target: number }
+  | { type: "take"; card: string }
+  | { type: "draw" };
 
 /** Played instead of a card id, an appeal from the Hall VII token. */
 export const TOKEN = "hall";
@@ -258,6 +268,22 @@ export const tableWorth = (s: GameState, p: number) => payables(s, p).reduce((a,
 export const settleables = (s: GameState, p: number) => s.players[p].hand.filter((c) => s.deck[c] && !isFree(s.deck[c]));
 export const debtsOf = (s: GameState, p: number) => (s.debts ?? []).filter((d) => d.from === p);
 
+/** Hall VIII: is this group guarded right now? */
+export const guarded = (s: GameState, owner: number, g: Group | undefined) => !!g && g.guard !== undefined && has(s, owner, "h8") && g.guard === turnsOf(s, owner) && isComplete(s, g);
+/** Is this hit stopped by the target's Hall VIII guard? */
+export function guardBlocks(s: GameState, h: Hit): boolean {
+  const t = s.players[h.to];
+  if (h.kind === "transfer") return guarded(s, h.to, findGroup(t, h.groupId));
+  if (h.kind === "snipe") return guarded(s, h.to, groupOfCard(t, h.cardId));
+  if (h.kind === "swap") return guarded(s, h.to, groupOfCard(t, h.theirs));
+  return false;
+}
+/** Hall V: may this player still take a card from the hand they peeked at? */
+export const canTake = (s: GameState, p: number) => {
+  const pl = s.players[p];
+  return has(s, p, "h5") && !!pl.peek && pl.peek.turn === turnsOf(s, p) && s.turn === p && !pl.took && s.players[pl.peek.target]?.hand.length > 0;
+};
+
 /** Is this hit stopped by the target's Hall III seal? */
 export function sealBlocks(s: GameState, h: Hit): boolean {
   const t = s.players[h.to];
@@ -403,7 +429,12 @@ function beginTurn(s: GameState) {
   pl.turns = (pl.turns ?? 0) + 1;
   pl.peek = null;
   log(s, { t: "turn", p, text: `${nm(s, p)}'s turn.` });
-  drawCards(s, p, pl.hand.length === 0 ? 5 : drawFor(s, p));
+  pl.took = false;
+  const n = pl.hand.length === 0 ? 5 : drawFor(s, p);
+  // Hall V: with the power ready, the draw waits while they choose to draw or peek and take.
+  const owes = s.rules.deck === "nomercy" && (s.debts ?? []).some((d) => d.from === p);
+  if (has(s, p, "h5") && powerReady(s, p) && pl.hand.length > 0 && !owes && s.players.some((o, i) => i !== p && o.hand.length > 0)) pl.held = n;
+  else drawCards(s, p, n);
   s.settling = s.rules.deck === "nomercy";
   advance(s);
 }
@@ -499,14 +530,20 @@ function checkFirsts(s: GameState) {
   for (const [i, pl] of s.players.entries()) {
     const done = completedColours(s, i);
     const seen = (pl.finished ??= []);
-    for (const c of done)
-      if (!seen.includes(c)) {
-        seen.push(c);
-        if (has(s, i, "h8")) {
-          log(s, { t: "hall", p: i, hall: "h8", text: `High Table! ${pl.name} completes ${COLOUR[c].short} for the first time.` });
-          drawCards(s, i, TUNE.h8Draw);
-        }
+    for (const c of done) if (!seen.includes(c)) seen.push(c);
+    // Hall VIII: a group that has just become complete in this player's area is guarded until their next turn.
+    for (const g of pl.groups) {
+      if (!isComplete(s, g)) {
+        g.doneBy = undefined;
+        continue;
       }
+      if (g.doneBy === i) continue;
+      g.doneBy = i;
+      if (has(s, i, "h8")) {
+        g.guard = turnsOf(s, i);
+        log(s, { t: "hall", p: i, hall: "h8", text: `High Table! ${pl.name}'s ${COLOUR[g.colour].short} group is guarded until their next turn.` });
+      }
+    }
   }
 }
 
@@ -539,6 +576,11 @@ function advance(s: GameState) {
       const hit = s.hits[0];
       if (!hitStillValid(s, hit)) {
         s.hits.shift();
+        continue;
+      }
+      if (guardBlocks(s, hit)) {
+        s.hits.shift();
+        log(s, { t: "block", p: hit.to, to: hit.from, hall: "h8", text: `High Table! ${nm(s, hit.to)}'s new group is guarded until their next turn.` });
         continue;
       }
       if (sealBlocks(s, hit)) {
@@ -597,9 +639,9 @@ function hitStillValid(s: GameState, h: Hit): boolean {
   return true;
 }
 
-/** What this player is charged, after their hall. */
-function charged(s: GameState, p: number, amount: number) {
-  return has(s, p, "h6") ? Math.max(0, amount - TUNE.h6Discount) : amount;
+/** What this player is charged, after their hall: Hall VI pays half of any rent, rounded up. */
+function charged(s: GameState, p: number, amount: number, rent = false) {
+  return has(s, p, "h6") && rent ? Math.ceil(amount / 2) : amount;
 }
 function addDebt(s: GameState, from: number, to: number, amount: number) {
   if (amount <= 0) return;
@@ -612,7 +654,7 @@ function resolveHit(s: GameState, h: Hit) {
   const T = s.players[h.to];
   switch (h.kind) {
     case "pay": {
-      const amount = charged(s, h.to, h.amount);
+      const amount = charged(s, h.to, h.amount, !!h.rent);
       if (amount <= 0) {
         if (h.amount > 0) log(s, { t: "nopay", p: h.to, to: h.from, hall: "h6", text: `${T.name}'s bursary covers it: nothing to pay.` });
         return;
@@ -880,7 +922,27 @@ function finishAppeal(s: GameState, hit: Hit, appeals: number) {
 
 function turnAction(s: GameState, p: number, a: Action) {
   const me = s.players[p];
+  if (me.held && a.type !== "peek") {
+    const n = me.held;
+    me.held = 0;
+    drawCards(s, p, n);
+    if (a.type === "draw") return advance(s);
+  }
   switch (a.type) {
+    case "draw":
+      return fail("you have already drawn this turn");
+
+    case "take": {
+      if (!canTake(s, p)) fail("you can take one card after a peek");
+      const t = s.players[me.peek!.target];
+      if (!t.hand.includes(a.card)) fail("that card is not in their hand");
+      t.hand = t.hand.filter((c) => c !== a.card);
+      me.hand.push(a.card);
+      me.took = true;
+      log(s, { t: "peek", p, to: me.peek!.target, hall: "h5", text: `${me.name} takes a card from ${t.name}'s hand.` });
+      return advance(s);
+    }
+
     case "end": {
       // Hall I draws 3 and lets one go at the end of the turn.
       const early = has(s, p, "h1") ? Math.min(TUNE.h1Discard, me.hand.length) : 0;
@@ -919,13 +981,15 @@ function turnAction(s: GameState, p: number, a: Action) {
 
     case "peek": {
       if (!has(s, p, "h5")) fail("only Hall V can peek");
-      if (!powerReady(s, p)) fail("you can peek again in a turn or two");
+      if (!me.held) fail("you can only peek at the start of your turn, instead of drawing");
       otherPlayer(s, p, a.target);
+      if (!s.players[a.target].hand.length) fail("their hand is empty");
+      me.held = 0;
+      me.took = false;
       me.peek = { target: a.target, turn: turnsOf(s, p) };
       me.ready = turnsOf(s, p) + TUNE.h5Every;
-      log(s, { t: "peek", p, to: a.target, hall: "h5", text: `${me.name} hears through the grapevine what ${nm(s, a.target)} is holding.` });
       me.peeks = (me.peeks ?? 0) + 1;
-      if (TUNE.h5Draw && me.peeks % TUNE.h5DrawEvery === 0) drawCards(s, p, TUNE.h5Draw);
+      log(s, { t: "peek", p, to: a.target, hall: "h5", text: `${me.name} skips the draw and hears through the grapevine what ${nm(s, a.target)} is holding.` });
       return advance(s);
     }
 
@@ -999,17 +1063,22 @@ function turnAction(s: GameState, p: number, a: Action) {
       needPlays(s, 1);
       const key = a.type === "fine" ? "A_fine" : "A_typhoon";
       expectKey(s, p, a.card, (k) => k === key, a.type === "fine" ? "a Library Fine" : "a Typhoon Signal");
-      if (a.type === "fine") otherPlayer(s, p, a.target);
+      const nine = has(s, p, "h9");
+      if (a.type === "fine" && !nine) otherPlayer(s, p, a.target);
       takeFromHand(s, p, a.card);
       s.discard.push(a.card);
       s.plays++;
-      const nine = has(s, p, "h9");
-      if (a.type === "fine") {
-        const amt = nine ? TUNE.h9Fine : 5;
+      const hike = has(s, p, "h4") ? TUNE.h4Add : 0;
+      if (a.type === "fine" && nine) {
+        const amt = 5 + hike;
+        log(s, { t: "action", p, key, amount: amt, hall: "h9", text: `${me.name} plays Library Fine on everyone: ${amt} cr each.` });
+        for (const t of othersInOrder(s, p)) s.hits.push({ kind: "pay", from: p, to: t, amount: amt, source: a.card, label: "Library Fine" });
+      } else if (a.type === "fine") {
+        const amt = 5 + hike;
         log(s, { t: "action", p, to: a.target, key, amount: amt, text: `${me.name} plays Library Fine on ${nm(s, a.target)}: ${amt} cr.` });
         s.hits.push({ kind: "pay", from: p, to: a.target, amount: amt, source: a.card, label: "Library Fine" });
       } else {
-        const amt = nine ? TUNE.h9Typhoon : 2;
+        const amt = (nine ? TUNE.h9Typhoon : 2) + hike;
         log(s, { t: "action", p, key, amount: amt, text: `Typhoon Signal No. 8! Everyone pays ${me.name} ${amt} cr.` });
         for (const t of othersInOrder(s, p)) s.hits.push({ kind: "pay", from: p, to: t, amount: amt, source: a.card, label: "Typhoon Signal No. 8" });
       }
@@ -1022,6 +1091,7 @@ function turnAction(s: GameState, p: number, a: Action) {
       otherPlayer(s, p, a.target);
       const g = findGroup(s.players[a.target], a.groupId);
       if (!g || !isComplete(s, g)) fail("Credit Transfer takes a completed group");
+      if (guarded(s, a.target, g)) fail("High Table guards that group until their next turn");
       takeFromHand(s, p, a.card);
       s.discard.push(a.card);
       s.plays++;
@@ -1039,6 +1109,7 @@ function turnAction(s: GameState, p: number, a: Action) {
       const g = groupOfCard(s.players[a.target], a.cardId);
       if (!g) fail("choose a course card from their area");
       if (!any && isComplete(s, g!)) fail("you cannot snipe from a completed group");
+      if (guarded(s, a.target, g)) fail("High Table guards that group until their next turn");
       takeFromHand(s, p, a.card);
       s.discard.push(a.card);
       s.plays++;
@@ -1055,6 +1126,7 @@ function turnAction(s: GameState, p: number, a: Action) {
       const theirs = groupOfCard(s.players[a.target], a.theirs);
       if (!mine || !theirs) fail("choose one of your courses and one of theirs");
       if (isComplete(s, mine!) || isComplete(s, theirs!)) fail("neither card may come from a completed group");
+      if (guarded(s, a.target, theirs)) fail("High Table guards that group until their next turn");
       takeFromHand(s, p, a.card);
       s.discard.push(a.card);
       s.plays++;
@@ -1103,29 +1175,29 @@ function turnAction(s: GameState, p: number, a: Action) {
       if (!g || validCount(s, g) < 1) fail("choose one of your course groups");
       if (!isTutor(key) && !DEFS[key].colours!.includes(g!.colour)) fail("that group's colour is not on this card");
       const tutor = isTutor(key);
-      if (tutor) otherPlayer(s, p, a.target ?? -1);
-      // Hall IV: the first fee each turn is raised, but never on top of a Surge.
-      const hike = has(s, p, "h4") && !s.ohUsed && surges.length === 0;
+      if (tutor && !has(s, p, "h9")) otherPlayer(s, p, a.target ?? -1);
+      // Hall IV: every charge costs more.
+      const hike = has(s, p, "h4");
       s.ohUsed = true;
-      const base = fee(s, g!) * 2 ** surges.length;
-      const amount = hike ? base + Math.min(TUNE.h4Cap, base * (TUNE.h4Mult - 1)) : base;
+      const amount = fee(s, g!) * 2 ** surges.length + (hike ? TUNE.h4Add : 0);
       takeFromHand(s, p, a.card);
       for (const x of surges) takeFromHand(s, p, x);
       s.discard.push(a.card, ...surges);
       s.plays += 1 + surges.length;
       const label = `${tutor ? "Private Tutoring" : "Office Hours"}: ${COLOUR[g!.colour].short}${surges.length ? `, Surge ×${2 ** surges.length}` : ""}${hike ? ", Rent Hike" : ""}`;
-      const targets = tutor ? [a.target!] : othersInOrder(s, p);
+      const all = !tutor || has(s, p, "h9");
+      const targets = all ? othersInOrder(s, p) : [a.target!];
       log(s, {
         t: "oh",
         p,
-        to: tutor ? a.target : undefined,
+        to: all ? undefined : a.target,
         key,
         keys: surges.map(() => "A_surge"),
         amount,
         hall: hike ? "h4" : undefined,
-        text: tutor ? `${me.name} charges ${nm(s, a.target!)} for Private Tutoring in ${COLOUR[g!.colour].short}: ${amount} cr.` : `${me.name} holds Office Hours in ${COLOUR[g!.colour].short}: everyone pays ${amount} cr.`,
+        text: tutor && all ? `${me.name} charges everyone for Private Tutoring in ${COLOUR[g!.colour].short}: ${amount} cr.` : tutor ? `${me.name} charges ${nm(s, a.target!)} for Private Tutoring in ${COLOUR[g!.colour].short}: ${amount} cr.` : `${me.name} holds Office Hours in ${COLOUR[g!.colour].short}: everyone pays ${amount} cr.`,
       });
-      for (const t of targets) s.hits.push({ kind: "pay", from: p, to: t, amount, source: a.card, label });
+      for (const t of targets) s.hits.push({ kind: "pay", from: p, to: t, amount, source: a.card, label, rent: true });
       return advance(s);
     }
 

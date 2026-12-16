@@ -203,8 +203,10 @@ function Splash({ fx, s, me }: { fx: Fx; s: GameState; me: number }) {
       );
     case "night":
       return (
-        <motion.div className="fx-night" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="sky" initial={{ background: "linear-gradient(#0b1030,#1b2050)" }} animate={{ background: ["linear-gradient(#0b1030,#1b2050)", "linear-gradient(#0b1030,#1b2050)", "linear-gradient(#ffb36b,#ffe2a8)"] }} transition={{ duration: 2, times: [0, 0.55, 1] }} />
+        <motion.div className="fx-night" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.35, ease: "easeOut" } }}>
+          {/* Night, then a soft dawn faded in on top: opacity only, so nothing jumps or flashes white. */}
+          <div className="sky" style={{ background: "linear-gradient(#0b1030,#1b2050)" }} />
+          <motion.div className="sky dawn" initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 0.6] }} transition={{ duration: 1.9, times: [0, 0.55, 1], ease: "easeInOut" }} />
           <motion.div className="sunrise" initial={{ y: 120 }} animate={{ y: [120, 120, 10] }} transition={{ duration: 2, times: [0, 0.55, 1] }} />
           <div className="night-stars">
             {Array.from({ length: 14 }, (_, i) => (

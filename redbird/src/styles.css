@@ -3233,3 +3233,67 @@ h4 {
 .adm .card.adm-card:hover { transform: scale(1.08); }
 .adm .card.adm-card.dim { opacity: 0.3; pointer-events: none; }
 @media (max-width: 760px) { .adm-toggle { top: auto; bottom: 8px; left: 8px; transform: none; padding: 4px 9px; font-size: 11px; } }
+
+/* All-Nighter dawn: warm, never close to white */
+.fx-night .sky.dawn {
+  background: linear-gradient(#2c2552, #b8694a 70%, #e0965e);
+}
+
+/* Paying, settling, discarding: a chosen card is unmistakable */
+.pay-cards .card {
+  transition: transform 0.14s ease-out, box-shadow 0.14s ease-out;
+}
+.pay-cards .card.sel {
+  transform: translateY(-8px);
+  box-shadow:
+    0 0 0 4px #ffd35a,
+    0 0 24px 6px rgba(255, 211, 90, 0.7),
+    0 12px 26px rgba(0, 0, 0, 0.55);
+}
+.pay-cards .card.sel::after {
+  content: "✓";
+  position: absolute;
+  z-index: 6;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffd35a;
+  color: #1b1306;
+  font: 800 16px/1 var(--display);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Hall VIII: a freshly completed group nobody can touch until its owner's next turn */
+.group.guarded {
+  box-shadow: 0 0 0 2px #c2417a, 0 0 18px rgba(194, 65, 122, 0.55);
+  border-radius: 8px;
+}
+.g-guard {
+  position: absolute;
+  z-index: 36;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #c2417a;
+  color: #fff;
+  font: 700 10px/1.5 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pl-card.take { cursor: pointer; transition: transform 0.12s ease-out, box-shadow 0.12s ease-out; }
+.pl-card.take:hover { transform: translateY(-6px) scale(1.04); box-shadow: 0 0 0 3px #2f86d6, 0 10px 24px rgba(0, 0, 0, 0.5); }
+.fx-night > .fx-title,
+.fx-night > .fx-sub,
+.fx-night > .night-icon {
+  position: relative;
+  z-index: 2;
+}

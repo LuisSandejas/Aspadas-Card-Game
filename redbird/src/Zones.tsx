@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { DebtChip, TokenIcon } from "./art";
 import { Card, CardFace } from "./Card";
 import { COLOUR, DEFS } from "./engine/cards";
-import { type GameEvent, type GameState, type Group, completedColours, fee, isComplete, validCount, valueOf } from "./engine/game";
+import { type GameEvent, type GameState, type Group, completedColours, fee, guarded, isComplete, validCount, valueOf } from "./engine/game";
 import { seatColour, seatToken } from "./seats";
 import { HallBadge } from "./Halls";
 
@@ -42,9 +42,11 @@ export function GroupView({
 }) {
   const info = COLOUR[g.colour];
   const done = isComplete(s, g);
+  const owner = g.guard === undefined ? -1 : s.players.findIndex((pl) => pl.groups.some((x) => x.id === g.id));
+  const guard = owner >= 0 && guarded(s, owner, g);
   const cards = [...g.cards, ...(g.distinction ? [g.distinction] : []), ...(g.deans ? [g.deans] : []), ...(g.pod ? [g.pod] : [])];
   return (
-    <div className={`group z-${size} ${done ? "done" : ""} ${sealed ? "sealed" : ""}`} style={{ ["--c" as string]: info.hex, ["--n" as string]: cards.length }}>
+    <div className={`group z-${size} ${done ? "done" : ""} ${sealed ? "sealed" : ""} ${guard ? "guarded" : ""}`} style={{ ["--c" as string]: info.hex, ["--n" as string]: cards.length }}>
       <div className="g-head">
         <span className="g-name">{info.short}</span>
         <span className="g-count">
@@ -63,6 +65,7 @@ export function GroupView({
         })}
       </div>
       {done && <div className="g-done">Complete</div>}
+      {guard && <div className="g-guard">Guarded</div>}
       {sealed && (
         <div className="g-seal" aria-label="Warden's Seal">
           <span />

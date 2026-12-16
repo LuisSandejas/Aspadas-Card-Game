@@ -92,7 +92,7 @@ export function handOptions(s: GameState, me: number, card: string, setFlow: (f:
         if (a === "typhoon") go({ type: "typhoon", card });
         else if (a === "allnighter") go({ type: "allnighter", card });
         else if (a === "fine") {
-          if (others.length === 1) go({ type: "fine", card, target: others[0] });
+          if (others.length === 1 || has(s, me, "h9")) go({ type: "fine", card, target: others[0] });
           else setFlow({ card, step: "fine" });
         } else if (a === "snipe") setFlow({ card, step: "snipe" });
         else if (a === "priority") setFlow({ card, step: "snipe", any: true });
@@ -172,10 +172,10 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
     const surgeCards = s.players[me].hand.filter((c) => s.deck[c] === "A_surge");
     const maxSurge = Math.min(2, surgeCards.length, left - 1);
     const g = gs.find((x) => x.id === flow.group);
-    const tutor = !!d.any;
-    const amount = g ? fee(s, g) * 2 ** flow.surges : 0;
+    const tutor = !!d.any && !has(s, me, "h9");
+    const amount = g ? fee(s, g) * 2 ** flow.surges + (has(s, me, "h4") ? TUNE.h4Add : 0) : 0;
     const ready = g && (!tutor || flow.target !== undefined);
-    title = tutor ? "Private Tutoring" : "Office Hours";
+    title = d.any ? "Private Tutoring" : "Office Hours";
     body = (
       <div className="oh-flow">
         <div className="step">1 · Which group sets the fee?</div>
@@ -343,7 +343,7 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
     );
   } else if (flow.step === "raid" || flow.step === "peek") {
     const raid = flow.step === "raid";
-    title = raid ? "Locker Raid · whose locker?" : "Grapevine · whose hand?";
+    title = raid ? "Locker Raid · whose locker?" : "Grapevine · peek at whose hand? (you skip your draw and take 1 card)";
     body = (
       <div className="player-pick">
         {others.map((i) => (
@@ -370,7 +370,7 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
       </div>
     );
   } else if (flow.step === "fine") {
-    title = `Library Fine · who pays ${has(s, me, "h9") ? TUNE.h9Fine : 5} cr?`;
+    title = `Library Fine · who pays ${5 + (has(s, me, "h4") ? TUNE.h4Add : 0)} cr?`;
     body = (
       <div className="player-pick">
         {others.map((i) => (

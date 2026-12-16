@@ -222,8 +222,8 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
     myTurn && hallOk
       ? myHall === "h3" && mine.groups.length && (mine.seal || powerReady(s, me))
         ? { label: mine.seal ? "Move seal" : "Place seal", on: () => setFlow({ card: "", step: "seal" }) }
-        : myHall === "h5" && powerReady(s, me) && others.some((i) => s.players[i].hand.length)
-          ? { label: "Peek at a hand", on: () => setFlow({ card: "", step: "peek" }) }
+        : myHall === "h5" && mine.held && others.some((i) => s.players[i].hand.length)
+          ? { label: "Peek & take", on: () => setFlow({ card: "", step: "peek" }) }
           : myHall === "h5" && isPeeking
             ? { label: "See their hand", on: () => setShowPeek(true) }
             : null
@@ -345,6 +345,11 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
                     <HallCrest h={myHall!} size={20} /> {power.label}
                   </button>
                 )}
+                {!!mine.held && (
+                  <button className="btn primary sm" onClick={() => (audio.play("click"), act({ type: "draw" }))}>
+                    Draw {mine.held}
+                  </button>
+                )}
                 <button className={`btn ${left === 0 ? "primary glow" : "ghost"} end`} onClick={() => (audio.play("click"), act({ type: "end" }))}>
                   End turn
                 </button>
@@ -399,7 +404,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
         {peek !== null && <AreaPeek key="peek" s={s} p={peek} me={me} onClose={() => setPeek(null)} />}
         {played && <PlayedModal key="played" s={s} me={me} onClose={() => setPlayed(false)} />}
         {hallInfo !== null && <HallInfo key="hall" s={s} p={hallInfo} me={me} onClose={() => setHallInfo(null)} />}
-        {showPeek && isPeeking && !flow && <PeekSheet key="peekhand" s={s} me={me} onClose={() => setShowPeek(false)} />}
+        {showPeek && isPeeking && !flow && <PeekSheet key="peekhand" s={s} me={me} act={act} onClose={() => setShowPeek(false)} />}
       </AnimatePresence>
 
       {s.phase === "pick" && <HallPick s={s} me={me} act={act} />}

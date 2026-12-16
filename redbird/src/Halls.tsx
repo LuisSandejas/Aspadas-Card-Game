@@ -6,7 +6,7 @@ import { HallCrest, TokenIcon } from "./art";
 import { audio } from "./audio";
 import { CardFace } from "./Card";
 import { HALLS, type HallId, hallText } from "./engine/halls";
-import { type Action, type GameState, powerReady, turnsOf } from "./engine/game";
+import { type Action, type GameState, canTake, powerReady, turnsOf } from "./engine/game";
 import { seatColour, seatToken } from "./seats";
 
 const known = (h: unknown): h is HallId => typeof h === "string" && h in HALLS;
@@ -128,10 +128,11 @@ export function HallInfo({ s, p, me, onClose }: { s: GameState; p: number; me: n
 }
 
 /** Hall V: the hand you heard about through the grapevine. */
-export function PeekSheet({ s, me, onClose }: { s: GameState; me: number; onClose: () => void }) {
+export function PeekSheet({ s, me, onClose, act }: { s: GameState; me: number; onClose: () => void; act: (a: Action) => void }) {
   const t = s.players[me].peek?.target;
   if (t === undefined || t === null) return null;
   const hand = s.players[t].hand.filter((c) => s.deck[c]);
+  const take = canTake(s, me);
   return (
     <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.12 } }} onClick={onClose}>
       <motion.div className="sheet wide" initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
@@ -143,13 +144,19 @@ export function PeekSheet({ s, me, onClose }: { s: GameState; me: number; onClos
             ×
           </button>
         </div>
-        <p className="hint">Only you can see this, until the end of your turn.</p>
+        <p className="hint">{take ? "Tap one card to take it into your hand." : "Only you can see this, until the end of your turn."}</p>
         <div className="played-list">
           {hand.map((c) => (
             <div key={c} className="pl-item">
-              <div className="card pl-card">
-                <CardFace k={s.deck[c]} />
-              </div>
+              {take ? (
+                <button type="button" className="card pl-card tap take" onClick={() => (audio.play("select"), act({ type: "take", card: c }))} aria-label="Take this card">
+                  <CardFace k={s.deck[c]} />
+                </button>
+              ) : (
+                <div className="card pl-card">
+                  <CardFace k={s.deck[c]} />
+                </div>
+              )}
             </div>
           ))}
           {!hand.length && <p className="hint">Their hand is empty.</p>}

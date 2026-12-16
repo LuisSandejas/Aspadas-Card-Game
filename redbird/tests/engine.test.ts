@@ -426,18 +426,8 @@ check("No Mercy deck has 113 cards, no honours", deckSize("nomercy") === 113 && 
 const H = (h: HallId | null, h2: HallId | null = null) => ({ halls: [h, h2] as (HallId | null)[] });
 {
   const s = newGame({ players: [{ id: "a", name: "A" }, { id: "b", name: "B" }], seed: 2, first: 0, halls: ["h1", null] });
-  check("Hall I: sleeps through the first turn (draws nothing)", s.players[0].hand.length === 5);
-  for (let t = 1; t < TUNE.h1Skip; t++) {
-    applyMut(s, 0, { type: "end" });
-    applyMut(s, 1, { type: "end" });
-    if (s.pending?.kind === "discard") applyMut(s, 1, { type: "discard", cards: s.players[1].hand.slice(0, s.pending.count) });
-  }
-  check(`Hall I: sleeps through turn ${TUNE.h1Skip} too`, s.players[0].hand.length === 5);
-  applyMut(s, 0, { type: "end" });
-  applyMut(s, 1, { type: "end" });
-  if (s.pending?.kind === "discard" && s.pending.p === 1) applyMut(s, 1, { type: "discard", cards: s.players[1].hand.slice(0, s.pending.count) });
-  check("Hall I: then draws 3", s.players[0].hand.length === 5 + TUNE.h1Draw, String(s.players[0].hand.length));
-  check("Hall I: hand holds 6", handMax(s, 0) === TUNE.h1HandMax);
+  check("Hall I: draws 3 on the very first turn", s.players[0].hand.length === 5 + TUNE.h1Draw, String(s.players[0].hand.length));
+  check(`Hall I: hand holds ${TUNE.h1HandMax}`, handMax(s, 0) === TUNE.h1HandMax);
 }
 {
   const s = rig([["CR1", "CR1", "CR1", "CR1", "CR1"], ["CR2"]], H("h2"));
@@ -471,32 +461,56 @@ const H = (h: HallId | null, h2: HallId | null = null) => ({ halls: [h, h2] as (
   s.players[1].hand = [];
   const [o1, o2] = s.players[0].hand;
   applyMut(s, 0, { type: "oh", card: o1, groupId: "R", surges: [] });
-  check(`Hall IV: first fee raised (3 → ${3 + Math.min(TUNE.h4Cap, 3)})`, s.pending?.kind === "pay" && s.pending.amount === 3 + Math.min(TUNE.h4Cap, 3), JSON.stringify(s.pending));
+  check(`Hall IV: fee raised by ${TUNE.h4Add} (3 → ${3 + TUNE.h4Add})`, s.pending?.kind === "pay" && s.pending.amount === 3 + TUNE.h4Add, JSON.stringify(s.pending));
   applyMut(s, 1, { type: "pay", cards: [s.players[1].transcript[0]] });
   applyMut(s, 0, { type: "oh", card: o2, groupId: "R", surges: [] });
-  check("Hall IV: the second is not", s.pending?.kind === "pay" && s.pending.amount === 3);
+  check("Hall IV: and so is the second", s.pending?.kind === "pay" && s.pending.amount === 3 + TUNE.h4Add);
 }
 {
   const s = rig([["CR1"], ["A_appeal", "CR5"]], H("h5"));
-  check("Hall V: peeking is free", (applyMut(s, 0, { type: "peek", target: 1 }), s.plays === 0));
+  check("Hall V: the draw waits at the start of the turn", (s.players[0].held ?? 0) > 0);
+  const drawn = cloneState(s);
+  applyMut(drawn, 0, { type: "draw" });
+  check("Hall V: no peek once the turn has drawn", throws(() => applyMut(cloneState(drawn), 0, { type: "peek", target: 1 })));
+  s.players[0].held = 2;
+  const deck0 = s.draw.length;
+  check("Hall V: peeking is free and skips the draw", (applyMut(s, 0, { type: "peek", target: 1 }), s.plays === 0 && s.draw.length === deck0 && !s.players[0].held));
   const v = viewFor(s, 0);
   check("Hall V: the peeked hand is shown for this turn", v.players[1].hand.every((c) => !!v.deck[c]) && v.players[1].hand.some((c) => v.deck[c] === "A_appeal"));
-  check("Hall V: once every two turns", throws(() => applyMut(cloneState(s), 0, { type: "peek", target: 1 })));
+  const ap = s.players[1].hand.find((c) => s.deck[c] === "A_appeal")!;
+  applyMut(s, 0, { type: "take", card: ap });
+  check("Hall V: takes one card from that hand", s.players[0].hand.includes(ap) && !s.players[1].hand.includes(ap));
+  check("Hall V: only one", throws(() => applyMut(cloneState(s), 0, { type: "take", card: s.players[1].hand[0] })));
   applyMut(s, 0, { type: "end" });
   const v2 = viewFor(s, 0);
   check("Hall V: the look ends with the turn", v2.players[1].hand.every((c) => !v2.deck[c]));
+  const d = rig([["CR1"], ["CR5"]], H("h5"));
+  d.players[0].held = 2;
+  const h0 = d.players[0].hand.length;
+  applyMut(d, 0, { type: "draw" });
+  check("Hall V: or simply draw", d.players[0].hand.length === h0 + 2 && !d.players[0].held);
 }
 {
   const s = rig([["A_fine"], ["CR10"]], H(null, "h6"));
   s.players[1].transcript = s.players[1].hand.splice(0);
   applyMut(s, 0, { type: "fine", card: idOf(s, 0, "A_fine"), target: 1 });
-  check("Hall VI: a 5 cr fine costs 4", s.pending?.kind === "pay" && s.pending.amount === 5 - TUNE.h6Discount);
+  check("Hall VI: a fine is not rent, so it costs the full 5", s.pending?.kind === "pay" && s.pending.amount === 5);
+}
+{
+  const s = rig([["OH_eng_bus", "OH_eng_bus"], ["CR10"]], H(null, "h6"));
+  const c = Object.keys(s.deck).filter((x) => s.deck[x] === "C_red_0" || s.deck[x] === "C_red_1" || s.deck[x] === "C_red_2");
+  s.draw = s.draw.filter((x) => !c.includes(x));
+  s.players[0].groups = [{ id: "R", colour: "red", cards: c }];
+  s.players[1].transcript = s.players[1].hand.splice(0);
+  const f = fee(s, s.players[0].groups[0]);
+  applyMut(s, 0, { type: "oh", card: s.players[0].hand[0], groupId: "R", surges: [] });
+  check(`Hall VI: rent of ${f} is halved, rounded up, to ${Math.ceil(f / 2)}`, s.pending?.kind === "pay" && s.pending.amount === Math.ceil(f / 2), JSON.stringify(s.pending));
 }
 {
   const s = rig([["A_fine", "A_snipe"], ["CR10", "C_red_0"]], H(null, "h7"));
   s.players[1].transcript.push(s.players[1].hand.splice(s.players[1].hand.findIndex((c) => s.deck[c] === "CR10"), 1)[0]);
   applyMut(s, 0, { type: "fine", card: idOf(s, 0, "A_fine"), target: 1 });
-  check("Hall VII: no token before its turn comes", s.pending?.kind === "pay");
+  check("Hall VII: the token is ready from the start", s.pending?.kind === "appeal" && s.pending.p === 1);
   const t = rig([["A_fine"], ["CR10"]], H(null, "h7"));
   t.players[1].transcript = t.players[1].hand.splice(0);
   t.players[1].turns = TUNE.h7Start;
@@ -506,17 +520,29 @@ const H = (h: HallId | null, h2: HallId | null = null) => ({ halls: [h, h2] as (
   check("Hall VII: token cancels it and recharges", t.pending?.kind === "turn" && t.players[1].transcript.length === 1 && (t.players[1].ready ?? 0) > TUNE.h7Start);
 }
 {
-  const s = rig([["C_brown_0", "C_brown_1", "CR1"], ["CR1"]], H("h8"));
+  const s = rig([["C_brown_0", "C_brown_1", "CR1"], ["A_transfer", "A_snipe"]], H("h8"));
   placeAll(s, 0, [["C_brown_0", "brown"]]);
-  const before = s.players[0].hand.length;
   applyMut(s, 0, { type: "place", card: idOf(s, 0, "C_brown_1"), colour: "brown" });
-  check("Hall VIII: completing a colour draws", s.players[0].hand.length === before - 1 + TUNE.h8Draw);
+  const g = s.players[0].groups.find((x) => x.colour === "brown")!;
+  check("Hall VIII: a completed group is guarded", isComplete(s, g) && g.guard === s.players[0].turns);
+  applyMut(s, 0, { type: "end" });
+  check("Hall VIII: nobody can take it on the next turn", s.turn === 1 && throws(() => applyMut(cloneState(s), 1, { type: "transfer", card: idOf(s, 1, "A_transfer"), target: 0, groupId: g.id })));
+  applyMut(s, 1, { type: "end" });
+  if (s.pending?.kind === "discard") applyMut(s, 1, { type: "discard", cards: s.players[1].hand.slice(0, s.pending.count) });
+  const g2 = s.players[0].groups.find((x) => x.colour === "brown")!;
+  check("Hall VIII: the guard ends when their turn comes round", s.turn === 0 && g2.guard !== s.players[0].turns);
 }
 {
   const s = rig([["A_fine", "A_typhoon"], ["CR10", "CR5"]], H("h9"));
   s.players[1].transcript = s.players[1].hand.splice(0);
   applyMut(s, 0, { type: "fine", card: idOf(s, 0, "A_fine"), target: 1 });
-  check("Hall IX: Library Fine charges more", s.pending?.kind === "pay" && s.pending.amount === TUNE.h9Fine);
+  check("Hall IX: Library Fine charges 5", s.pending?.kind === "pay" && s.pending.amount === 5);
+}
+{
+  const s = rig([["A_fine"], ["CR10"], ["CR5"]], H("h9"));
+  for (const i of [1, 2]) s.players[i].transcript = s.players[i].hand.splice(0);
+  applyMut(s, 0, { type: "fine", card: idOf(s, 0, "A_fine"), target: 1 });
+  check("Hall IX: Library Fine charges every classmate", s.pending?.kind === "pay" && s.hits.length === 1 && s.hits[0].kind === "pay" && s.hits[0].to === 2);
 }
 {
   const s = rig([["CR1"], ["CR1"]]);
