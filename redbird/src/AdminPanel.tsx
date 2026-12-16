@@ -1,4 +1,4 @@
-// The admin panel: summon any card, or move any card, in a game against bots.
+// The admin panel: summon any card, or move any card, in any game this browser hosts.
 // Every change goes through the engine (adminApply), so the game stays consistent.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "./Card";

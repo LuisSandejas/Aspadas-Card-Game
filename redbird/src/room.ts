@@ -490,13 +490,12 @@ export class HostRoom implements Client {
     }
   }
 
-  /** Admin tools touch only games against bots, never a table shared with other people. */
+  /** Admin tools are for the host's own browser (unlocked with the admin key), in any game it hosts. */
   get adminAllowed(): boolean {
-    return this.seats.every((st, i) => i === this.me || !!st.bot);
+    return true;
   }
   admin(op: AdminOp): string | null {
     if (!this.state) return "No game is running.";
-    if (!this.adminAllowed) return "Admin tools work only in games against bots.";
     try {
       this.state = adminApply(this.state, op);
       this.error = null;
