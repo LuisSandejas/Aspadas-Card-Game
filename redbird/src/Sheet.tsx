@@ -3,17 +3,22 @@ import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import { TokenIcon } from "./art";
 import { audio } from "./audio";
-import { CardFace, ruleOf } from "./Card";
+import { Card, CardFace, ruleOf } from "./Card";
 import { COLOUR, DEFS, placeColours } from "./engine/cards";
-import { type Action, type GameState, PLAYS, fee, isComplete, ohGroups, playable, tableWorth, validCount } from "./engine/game";
+import { type Action, type GameState, fee, has, isComplete, ohGroups, playable, playsLeft, tableWorth, validCount, valueOf } from "./engine/game";
+import { TUNE } from "./engine/halls";
 import { GroupView } from "./Zones";
 import { seatColour, seatToken } from "./seats";
 
 export type Flow =
   | { card: string; where: "area" }
   | { card: string; step: "oh"; group?: string; target?: number; surges: number }
-  | { card: string; step: "pickGroup"; kind: "transfer" | "distinction" | "deans" }
-  | { card: string; step: "snipe" }
+  | { card: string; step: "pickGroup"; kind: "transfer" | "distinction" | "deans" | "pod" }
+  | { card: string; step: "snipe"; any?: boolean; target?: number }
+  | { card: string; step: "clawback"; target?: number; picks: string[] }
+  | { card: string; step: "raid" }
+  | { card: string; step: "seal" }
+  | { card: string; step: "peek" }
   | { card: string; step: "adddrop"; mine?: string }
   | { card: string; step: "fine" }
   | { card: string; step: "enrol" };
@@ -30,15 +35,16 @@ export interface Opt {
 export function handOptions(s: GameState, me: number, card: string, setFlow: (f: Flow) => void, go: (a: Action) => void): Opt[] {
   const k = s.deck[card];
   const d = DEFS[k];
-  const left = PLAYS - s.plays;
+  const left = playsLeft(s);
   const others = s.players.map((_, i) => i).filter((i) => i !== me);
   const noPlays = left <= 0 ? "No plays left" : undefined;
+  const extraNoCourse = has(s, me, "h2") && !!TUNE.h2NoCourse && s.plays >= 3 ? "Your extra play can't enrol" : undefined;
   const opts: Opt[] = [];
   if (!d) return opts;
   if (d.kind === "course" || d.kind === "cross") {
     const cs = placeColours(k);
-    if (cs.length <= 2) for (const c of cs) opts.push({ label: `Enrol · ${COLOUR[c].short}`, on: () => go({ type: "place", card, colour: c }), cls: "primary", off: noPlays });
-    else opts.push({ label: "Enrol…", sub: "choose a colour", on: () => setFlow({ card, step: "enrol" }), cls: "primary", off: noPlays });
+    if (cs.length <= 2) for (const c of cs) opts.push({ label: `Enrol · ${COLOUR[c].short}`, on: () => go({ type: "place", card, colour: c }), cls: "primary", off: noPlays ?? extraNoCourse });
+    else opts.push({ label: "Enrol…", sub: "choose a colour", on: () => setFlow({ card, step: "enrol" }), cls: "primary", off: noPlays ?? extraNoCourse });
   }
   if (d.kind === "oh") {
     const gs = ohGroups(s, me, card);
@@ -63,7 +69,21 @@ export function handOptions(s: GameState, me: number, card: string, setFlow: (f:
             : "Your groups already have one";
     const why =
       noPlays ??
-      (ok ? undefined : a === "surge" ? "Play with Office Hours" : a === "appeal" ? "Kept for when you are targeted" : a === "distinction" || a === "deans" ? honourWhy : "No target yet");
+      (ok
+        ? undefined
+        : a === "surge"
+          ? "Play with Office Hours"
+          : a === "appeal"
+            ? "Kept for when you are targeted"
+            : a === "distinction" || a === "deans"
+              ? honourWhy
+              : a === "pod"
+                ? "Needs one of your groups"
+                : a === "clawback"
+                  ? "No one has banked anything"
+                  : a === "raid"
+                    ? "Every hand is empty"
+                    : "No target yet");
     opts.push({
       label: "Play",
       cls: "primary",
@@ -75,8 +95,13 @@ export function handOptions(s: GameState, me: number, card: string, setFlow: (f:
           if (others.length === 1) go({ type: "fine", card, target: others[0] });
           else setFlow({ card, step: "fine" });
         } else if (a === "snipe") setFlow({ card, step: "snipe" });
+        else if (a === "priority") setFlow({ card, step: "snipe", any: true });
         else if (a === "adddrop") setFlow({ card, step: "adddrop" });
-        else if (a === "transfer" || a === "distinction" || a === "deans") setFlow({ card, step: "pickGroup", kind: a });
+        else if (a === "clawback") setFlow({ card, step: "clawback", picks: [], target: others.length === 1 ? others[0] : undefined });
+        else if (a === "raid") {
+          if (others.length === 1) go({ type: "raid", card, target: others[0] });
+          else setFlow({ card, step: "raid" });
+        } else if (a === "transfer" || a === "distinction" || a === "deans" || a === "pod") setFlow({ card, step: "pickGroup", kind: a });
       },
     });
   }
@@ -87,7 +112,7 @@ export function handOptions(s: GameState, me: number, card: string, setFlow: (f:
 export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me: number; flow: Flow; setFlow: (f: Flow | null) => void; act: (a: Action) => void; myTurn: boolean }) {
   const k = s.deck[flow.card];
   const d = DEFS[k];
-  const left = PLAYS - s.plays;
+  const left = playsLeft(s);
   const others = s.players.map((_, i) => i).filter((i) => i !== me);
   const close = () => {
     audio.play("close");
@@ -198,11 +223,13 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
     );
   } else if (flow.step === "pickGroup") {
     const kind = flow.kind;
-    title = kind === "transfer" ? "Credit Transfer · take which group?" : kind === "distinction" ? "Distinction · on which group?" : "Dean's List · on which group?";
+    title = kind === "transfer" ? "Credit Transfer · take which group?" : kind === "distinction" ? "Distinction · on which group?" : kind === "pod" ? "Study Pod · on which group?" : "Dean's List · on which group?";
     const rows =
       kind === "transfer"
         ? others.map((i) => ({ i, gs: s.players[i].groups.filter((g) => isComplete(s, g)) })).filter((r) => r.gs.length)
-        : [{ i: me, gs: s.players[me].groups.filter((g) => isComplete(s, g) && COLOUR[g.colour].honours && (kind === "distinction" ? !g.distinction : !!g.distinction && !g.deans)) }];
+        : kind === "pod"
+          ? [{ i: me, gs: s.players[me].groups.filter((g) => validCount(s, g) >= 1 && !g.pod) }]
+          : [{ i: me, gs: s.players[me].groups.filter((g) => isComplete(s, g) && COLOUR[g.colour].honours && (kind === "distinction" ? !g.distinction : !!g.distinction && !g.deans)) }];
     body = (
       <div className="pick-rows">
         {rows.map((r) => (
@@ -211,7 +238,8 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
             <div className="pr-groups">
               {r.gs.map((g) => (
                 <button key={g.id} className="pick-group" onClick={() => go(kind === "transfer" ? { type: "transfer", card: flow.card, target: r.i, groupId: g.id } : { type: kind, card: flow.card, groupId: g.id })}>
-                  <GroupView s={s} g={g} size="table" />
+                  <GroupView s={s} g={g} size="table" still sealed={s.players[r.i].seal === g.id} />
+                  {s.players[r.i].seal === g.id && kind === "transfer" && <small className="seal-note">Sealed: the seal will stop it</small>}
                 </button>
               ))}
             </div>
@@ -221,8 +249,10 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
     );
   } else if (flow.step === "snipe" || flow.step === "adddrop") {
     const choosingMine = flow.step === "adddrop" && !flow.mine;
-    title = flow.step === "snipe" ? "Waitlist Snipe · take which course?" : choosingMine ? "Add/Drop · give which of yours?" : "Add/Drop · take which of theirs?";
-    const rows = choosingMine ? [me] : others;
+    const any = flow.step === "snipe" && !!flow.any;
+    title = flow.step === "snipe" ? (any ? "Priority Enrolment · take which course?" : "Waitlist Snipe · take which course?") : choosingMine ? "Add/Drop · give which of yours?" : "Add/Drop · take which of theirs?";
+    const only = flow.step === "snipe" ? flow.target : undefined;
+    const rows = choosingMine ? [me] : others.filter((i) => only === undefined || i === only);
     body = (
       <div className="pick-rows">
         {flow.step === "adddrop" && flow.mine && (
@@ -234,7 +264,7 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
           </div>
         )}
         {rows.map((i) => {
-          const gs = s.players[i].groups.filter((g) => !isComplete(s, g));
+          const gs = s.players[i].groups.filter((g) => any || !isComplete(s, g));
           if (!gs.length) return null;
           return (
             <div key={i} className="pick-row">
@@ -248,9 +278,12 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
                     s={s}
                     g={g}
                     size="table"
+                    still
+                    sealed={s.players[i].seal === g.id}
+                    pickable={(c) => g.cards.includes(c)}
                     onCard={(c) => {
                       audio.play("select");
-                      if (flow.step === "snipe") go({ type: "snipe", card: flow.card, target: i, cardId: c });
+                      if (flow.step === "snipe") go({ type: any ? "priority" : "snipe", card: flow.card, target: i, cardId: c });
                       else if (choosingMine) setFlow({ ...flow, mine: c });
                       else go({ type: "adddrop", card: flow.card, target: i, mine: flow.mine!, theirs: c });
                     }}
@@ -262,8 +295,82 @@ export function Sheet({ s, me, flow, setFlow, act, myTurn }: { s: GameState; me:
         })}
       </div>
     );
+  } else if (flow.step === "clawback") {
+    title = "Bursary Clawback · take up to two notes";
+    const t = flow.target;
+    const bank = t === undefined ? [] : s.players[t].transcript.slice().sort((a, b) => valueOf(s, b) - valueOf(s, a));
+    const total = flow.picks.reduce((a, c) => a + valueOf(s, c), 0);
+    body = (
+      <div className="oh-flow">
+        {others.length > 1 && (
+          <>
+            <div className="step">1 · Whose bank?</div>
+            <div className="player-pick">
+              {others.map((i) => (
+                <button key={i} className={`pp ${t === i ? "on" : ""}`} style={{ ["--pc" as string]: seatColour(i) }} disabled={!s.players[i].transcript.length} onClick={() => (audio.play("select"), setFlow({ ...flow, target: i, picks: [] }))}>
+                  <TokenIcon token={seatToken(i)} size={20} /> {name(i)}
+                  <small>{s.players[i].transcript.reduce((a, c) => a + valueOf(s, c), 0)} cr banked</small>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {t !== undefined && (
+          <>
+            <div className="step">{others.length > 1 ? "2 · " : ""}Pick one or two from {name(t)}'s bank</div>
+            <div className="pay-cards">
+              {bank.map((c) => (
+                <Card
+                  key={c}
+                  k={s.deck[c]}
+                  small
+                  layout={false}
+                  selected={flow.picks.includes(c)}
+                  onClick={() => {
+                    audio.play("select");
+                    const has = flow.picks.includes(c);
+                    setFlow({ ...flow, picks: has ? flow.picks.filter((x) => x !== c) : flow.picks.length < 2 ? [...flow.picks, c] : [flow.picks[1], c] });
+                  }}
+                />
+              ))}
+            </div>
+          </>
+        )}
+        <button className="btn primary big" disabled={!flow.picks.length || t === undefined} onClick={() => go({ type: "clawback", card: flow.card, target: t!, picks: flow.picks })}>
+          {flow.picks.length ? `Claw back ${total} cr` : "Choose above"}
+        </button>
+      </div>
+    );
+  } else if (flow.step === "raid" || flow.step === "peek") {
+    const raid = flow.step === "raid";
+    title = raid ? "Locker Raid · whose locker?" : "Grapevine · whose hand?";
+    body = (
+      <div className="player-pick">
+        {others.map((i) => (
+          <button key={i} className="pp" style={{ ["--pc" as string]: seatColour(i) }} disabled={!s.players[i].hand.length} onClick={() => go(raid ? { type: "raid", card: flow.card, target: i } : { type: "peek", target: i })}>
+            <TokenIcon token={seatToken(i)} size={20} /> {name(i)}
+            <small>{s.players[i].hand.length} cards in hand</small>
+          </button>
+        ))}
+      </div>
+    );
+  } else if (flow.step === "seal") {
+    title = "Warden's Seal · protect which group?";
+    const mine = s.players[me];
+    body = (
+      <div className="pick-rows">
+        <p className="hint">The seal stops the next card that would take from this group, then breaks. Moving it is free.</p>
+        <div className="pr-groups">
+          {mine.groups.map((g) => (
+            <button key={g.id} className="pick-group" disabled={mine.seal === g.id} onClick={() => go({ type: "seal", groupId: g.id })}>
+              <GroupView s={s} g={g} size="table" still sealed={mine.seal === g.id} />
+            </button>
+          ))}
+        </div>
+      </div>
+    );
   } else if (flow.step === "fine") {
-    title = "Library Fine · who pays 5 cr?";
+    title = `Library Fine · who pays ${has(s, me, "h9") ? TUNE.h9Fine : 5} cr?`;
     body = (
       <div className="player-pick">
         {others.map((i) => (

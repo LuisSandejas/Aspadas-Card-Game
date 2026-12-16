@@ -2,13 +2,19 @@
 // graduation, charges fees when they bite, appeals when it hurts, and pays
 // with what it needs least.
 import { COLOUR, DEFS, type Colour, placeColours, isFree } from "./engine/cards";
+import { type HallId, TUNE } from "./engine/halls";
 import {
   type Action,
   type GameState,
   type Group,
-  PLAYS,
-  HAND_MAX,
+  TOKEN,
   completedColours,
+  handMax,
+  has,
+  playsFor,
+  powerReady,
+  settleables,
+  tokenReady,
   fee,
   groupOfBonus,
   groupOfCard,
@@ -45,7 +51,11 @@ function bestColour(s: GameState, p: number, card: string): Colour {
   const opts = placeColours(key(s, card));
   if (isFree(key(s, card))) {
     // Only where a real card already sits.
-    const real = opts.filter((c) => s.players[p].groups.some((g) => g.colour === c && !isComplete(s, g) && g.cards.some((x) => !isFree(key(s, x)))));
+    // No Mercy counts one Free Elective per group, so skip groups that hold one.
+    const one = s.rules?.deck === "nomercy";
+    const real = opts.filter((c) =>
+      s.players[p].groups.some((g) => g.colour === c && !isComplete(s, g) && g.cards.some((x) => !isFree(key(s, x))) && !(one && g.cards.some((x) => isFree(key(s, x))))),
+    );
     if (real.length) return real.sort((a, b) => courseWorth(s, p, b) - courseWorth(s, p, a))[0];
   }
   return opts.slice().sort((a, b) => courseWorth(s, p, b) - courseWorth(s, p, a))[0];
@@ -55,9 +65,18 @@ function handOf(s: GameState, p: number, k: string) {
   return s.players[p].hand.filter((c) => key(s, c) === k);
 }
 
+/** The hall a bot joins, from those on offer. */
+const HALL_PREF: Record<HallId, number> = { h1: 5, h2: 6, h3: 3, h4: 4, h5: 2, h6: 3, h7: 4, h8: 4, h9: 3 };
+export function botHall(offer: HallId[], rnd = Math.random): HallId {
+  return offer.slice().sort((a, b) => HALL_PREF[b] + rnd() * 3 - (HALL_PREF[a] + rnd() * 3))[0];
+}
+
 export function botAction(s: GameState, p: number): Action {
+  if (s.phase === "pick") return { type: "hall", hall: botHall(s.players[p].offer ?? ["h1"]) };
   const d = s.pending!;
   switch (d.kind) {
+    case "settle":
+      return { type: "settle", cards: settleChoice(s, p, d.amount) };
     case "turn":
       return turn(s, p);
     case "appeal":
@@ -73,19 +92,27 @@ export function botAction(s: GameState, p: number): Action {
   }
 }
 
+function sealWorth(s: GameState, p: number, g: Group): number {
+  return (isComplete(s, g) ? 30 : validCount(s, g) * 3) + fee(s, g);
+}
+const sealed = (s: GameState, t: number, gid: string) => has(s, t, "h3") && s.players[t].seal === gid;
+
 function keepScore(s: GameState, p: number, c: string): number {
   const d = DEFS[key(s, c)];
+  if (!d) return 0;
   if (d.kind === "course" || d.kind === "cross") return 20 + (d.colours?.[0] ? courseWorth(s, p, d.colours[0]) : 0);
   if (d.action === "appeal") return 30;
-  if (d.action === "transfer") return 40;
+  if (d.action === "transfer" || d.action === "priority") return 40;
+  if (d.action === "raid") return 28;
   return d.value;
 }
 
 function appeal(s: GameState, p: number): Action {
   const d = s.pending as Extract<GameState["pending"], { kind: "appeal" }>;
-  const appealCard = handOf(s, p, "A_appeal")[0];
-  if (!appealCard) return { type: "accept" };
   const h = d.hit;
+  const token = tokenReady(s, p, h);
+  const appealCard = handOf(s, p, "A_appeal")[0] ?? (token ? TOKEN : undefined);
+  if (!appealCard) return { type: "accept" };
   const defending = d.appeals % 2 === 0; // I am the target
   let hurts = 0;
   if (h.kind === "transfer") hurts = 50;
@@ -94,7 +121,14 @@ function appeal(s: GameState, p: number): Action {
     const g = groupOfCard(s.players[h.to], h.cardId);
     hurts = g ? 2 + validCount(s, g) * 2 : 2;
   } else if (h.kind === "swap") hurts = 4;
-  const threshold = defending ? 4 : 5;
+  else if (h.kind === "claw") hurts = h.picks.reduce((a, c) => a + val(s, c), 0) * (defending ? 1.4 : 1);
+  else if (h.kind === "raid") hurts = 3 + s.players[h.to].hand.length * 1.5;
+  if (h.kind === "snipe" && h.any) {
+    const g = groupOfCard(s.players[h.to], h.cardId);
+    if (g && isComplete(s, g)) hurts += 20;
+  }
+  // A token recharges; spend it a little more freely than a card.
+  const threshold = (defending ? 4 : 5) - (appealCard === TOKEN ? 1 : 0);
   return hurts >= threshold ? { type: "appeal", card: appealCard } : { type: "accept" };
 }
 
@@ -146,14 +180,73 @@ export function payChoice(s: GameState, p: number, amount: number): string[] {
   return pick;
 }
 
+/** No Mercy: settle a debt chip from the hand, giving up what we need least. */
+export function settleChoice(s: GameState, p: number, amount: number): string[] {
+  const items = settleables(s, p);
+  const worth = items.reduce((a, c) => a + val(s, c), 0);
+  if (worth <= amount) return items;
+  const cost = (c: string) => keepScore(s, p, c) + val(s, c) * 0.5;
+  const cap = amount + 10;
+  const INF = 1e9;
+  const best: { c: number; pick: number[] }[] = Array.from({ length: cap + 1 }, () => ({ c: INF, pick: [] }));
+  best[0] = { c: 0, pick: [] };
+  items.forEach((it, i) => {
+    const v = val(s, it);
+    const ci = cost(it);
+    for (let t = cap; t >= 0; t--) {
+      if (best[t].c >= INF) continue;
+      const nt = Math.min(cap, t + v);
+      const nc = best[t].c + ci;
+      if (nc < best[nt].c) best[nt] = { c: nc, pick: [...best[t].pick, i] };
+    }
+  });
+  let choice: number[] | null = null;
+  let bc = INF;
+  for (let t = amount; t <= cap; t++)
+    if (best[t].c < bc) {
+      bc = best[t].c;
+      choice = best[t].pick;
+    }
+  let pick = (choice ?? items.map((_, i) => i)).map((i) => items[i]);
+  for (let guard = 0; guard < 20; guard++) {
+    const total = pick.reduce((a, c) => a + val(s, c), 0);
+    const removable = pick.filter((c) => total - val(s, c) >= amount).sort((a, b) => cost(b) - cost(a));
+    if (!removable.length) break;
+    pick = pick.filter((c) => c !== removable[0]);
+  }
+  return pick;
+}
+
+/** Do we know (from a Hall V peek) that this player holds an Appeal? */
+const knownAppeal = (s: GameState, t: number) => s.players[t].hand.some((c) => s.deck[c] === "A_appeal");
+/** How much the bot shies away from a target it knows can appeal. */
+const shy = (s: GameState, t: number) => (knownAppeal(s, t) ? 0.35 : 1);
+
 function turn(s: GameState, p: number): Action {
   const me = s.players[p];
-  const left = PLAYS - s.plays;
+  const left = playsFor(s, p) - s.plays;
   const hand = me.hand;
   const end: Action = { type: "end" };
   if (left <= 0) return end;
   const opp = others(s, p);
   const myDone = completedColours(s, p);
+  const HAND_MAX = handMax(s, p);
+
+  // Hall V: a free look at the leader's hand.
+  if (has(s, p, "h5") && powerReady(s, p) && s.turn === p) {
+    const t = opp.filter((i) => s.players[i].hand.length > 0).sort((a, b) => completedColours(s, b).length - completedColours(s, a).length || s.players[b].hand.length - s.players[a].hand.length)[0];
+    if (t !== undefined) return { type: "peek", target: t };
+  }
+  // Hall III: seal the group we would least like to lose.
+  if (has(s, p, "h3") && !me.seal && powerReady(s, p) && me.groups.length) {
+    const g = me.groups.slice().sort((a, b) => sealWorth(s, p, b) - sealWorth(s, p, a))[0];
+    return { type: "seal", groupId: g.id };
+  }
+  if (has(s, p, "h3") && me.seal) {
+    const cur = me.groups.find((g) => g.id === me.seal);
+    const g = me.groups.slice().sort((a, b) => sealWorth(s, p, b) - sealWorth(s, p, a))[0];
+    if (cur && g && g.id !== cur.id && sealWorth(s, p, g) > sealWorth(s, p, cur) + 4) return { type: "seal", groupId: g.id };
+  }
 
   // Free rearranging: put a lone Free Elective beside a real card.
   for (const g of me.groups) {
@@ -175,17 +268,20 @@ function turn(s: GameState, p: number): Action {
     for (const t of opp)
       for (const g of s.players[t].groups)
         if (isComplete(s, g)) {
-          const v = (myDone.includes(g.colour) ? 2 : 20) + fee(s, g) + (completedColours(s, t).length >= 2 ? 15 : 0);
+          const v = ((myDone.includes(g.colour) ? 2 : 20) + fee(s, g) + (completedColours(s, t).length >= 2 ? 15 : 0)) * shy(s, t) * (sealed(s, t, g.id) ? 0 : 1);
           if (!best || v > best.v) best = { t, g, v };
         }
     if (best && best.v >= 8) return { type: "transfer", card: tr, target: best.t, groupId: best.g.id };
   }
 
   // 3. Enrol in courses.
-  const courses = hand.filter((c) => {
-    const k = DEFS[key(s, c)].kind;
-    return k === "course" || k === "cross";
-  });
+  const noCourse = has(s, p, "h2") && !!TUNE.h2NoCourse && s.plays >= 3;
+  const courses = noCourse
+    ? []
+    : hand.filter((c) => {
+        const k = DEFS[key(s, c)].kind;
+        return k === "course" || k === "cross";
+      });
   if (courses.length) {
     const ranked = courses
       .map((c) => {
@@ -206,10 +302,43 @@ function turn(s: GameState, p: number): Action {
       for (const g of s.players[t].groups)
         if (!isComplete(s, g))
           for (const c of g.cards) {
-            const v = Math.max(...placeColours(key(s, c)).map((col) => courseWorth(s, p, col))) + val(s, c) * 0.3;
+            const v = (Math.max(...placeColours(key(s, c)).map((col) => courseWorth(s, p, col))) + val(s, c) * 0.3) * shy(s, t) * (sealed(s, t, g.id) ? 0 : 1);
             if (!best || v > best.v) best = { t, c, v };
           }
     if (best && best.v >= 4) return { type: "snipe", card: sn, target: best.t, cardId: best.c };
+  }
+
+  // No Mercy: Priority Enrolment takes from any group, and breaking a finished one hurts most.
+  const pr = handOf(s, p, "A_priority")[0];
+  if (pr) {
+    let best: { t: number; c: string; v: number } | null = null;
+    for (const t of opp)
+      for (const g of s.players[t].groups) {
+        if (sealed(s, t, g.id)) continue;
+        const breaks = isComplete(s, g) ? 8 + completedColours(s, t).length * 6 + fee(s, g) * 0.5 : 0;
+        for (const c of g.cards) {
+          if (isFree(key(s, c))) continue;
+          const v = (Math.max(...placeColours(key(s, c)).map((col) => courseWorth(s, p, col))) + breaks + val(s, c) * 0.3) * shy(s, t);
+          if (!best || v > best.v) best = { t, c, v };
+        }
+      }
+    if (best && best.v >= 6) return { type: "priority", card: pr, target: best.t, cardId: best.c };
+  }
+
+  // No Mercy: Locker Raid the fullest locker.
+  const raid = handOf(s, p, "A_raid")[0];
+  if (raid) {
+    const t = opp.slice().sort((a, b) => s.players[b].hand.length * shy(s, b) - s.players[a].hand.length * shy(s, a))[0];
+    if (t !== undefined && s.players[t].hand.length >= 3) return { type: "raid", card: raid, target: t };
+  }
+
+  // No Mercy: Bursary Clawback the two best notes in the richest bank.
+  const cl = handOf(s, p, "A_clawback")[0];
+  if (cl) {
+    const pickOf = (t: number) => s.players[t].transcript.slice().sort((a, b) => val(s, b) - val(s, a)).slice(0, 2);
+    const t = opp.slice().sort((a, b) => pickOf(b).reduce((x, c) => x + val(s, c), 0) * shy(s, b) - pickOf(a).reduce((x, c) => x + val(s, c), 0) * shy(s, a))[0];
+    const picks = t !== undefined ? pickOf(t) : [];
+    if (picks.length && picks.reduce((x, c) => x + val(s, c), 0) >= 4) return { type: "clawback", card: cl, target: t, picks };
   }
 
   // 5. Honours on completed groups.
@@ -224,13 +353,21 @@ function turn(s: GameState, p: number): Action {
     if (g) return { type: "deans", card: deans, groupId: g.id };
   }
 
+  // No Mercy: a Study Pod on the group that charges most.
+  const pod = handOf(s, p, "A_pod")[0];
+  if (pod) {
+    const g = me.groups.filter((g) => validCount(s, g) >= 1 && !g.pod).sort((a, b) => fee(s, b) + (isComplete(s, b) ? 3 : 0) - (fee(s, a) + (isComplete(s, a) ? 3 : 0)))[0];
+    if (g && (isComplete(s, g) || validCount(s, g) >= 2)) return { type: "pod", card: pod, groupId: g.id };
+  }
+
   // 6. Office Hours where it bites.
   const ohs = hand.filter((c) => DEFS[key(s, c)].kind === "oh");
   let bestOh: { card: string; g: Group; gain: number; target?: number } | null = null;
+  const hike = has(s, p, "h4") && !s.ohUsed;
   for (const c of ohs) {
     const tutor = key(s, c) === "OH_tutor";
     for (const g of ohGroups(s, p, c)) {
-      const f = fee(s, g);
+      const f = hike ? fee(s, g) + Math.min(TUNE.h4Cap, fee(s, g) * (TUNE.h4Mult - 1)) : fee(s, g);
       if (tutor) {
         const rich = opp.slice().sort((a, b) => tableWorth(s, b) - tableWorth(s, a))[0];
         const gain = Math.min(f, tableWorth(s, rich));
@@ -243,7 +380,8 @@ function turn(s: GameState, p: number): Action {
   }
   if (bestOh && bestOh.gain >= 3) {
     const surges = handOf(s, p, "A_surge").slice(0, Math.max(0, left - 1));
-    const useSurges = fee(s, bestOh.g) >= 3 ? surges : [];
+    // With a Rent Hike ready the hike applies instead (never both): keep the Surges for later.
+    const useSurges = fee(s, bestOh.g) >= 3 && !hike ? surges : [];
     return { type: "oh", card: bestOh.card, groupId: bestOh.g.id, surges: useSurges, target: bestOh.target };
   }
 
@@ -251,10 +389,10 @@ function turn(s: GameState, p: number): Action {
   const fine = handOf(s, p, "A_fine")[0];
   if (fine) {
     const rich = opp.slice().sort((a, b) => tableWorth(s, b) - tableWorth(s, a))[0];
-    if (tableWorth(s, rich) >= 3) return { type: "fine", card: fine, target: rich };
+    if (tableWorth(s, rich) >= 3 || s.rules?.deck === "nomercy") return { type: "fine", card: fine, target: rich };
   }
   const ty = handOf(s, p, "A_typhoon")[0];
-  if (ty && opp.reduce((a, t) => a + Math.min(2, tableWorth(s, t)), 0) >= 2) return { type: "typhoon", card: ty };
+  if (ty && (opp.reduce((a, t) => a + Math.min(2, tableWorth(s, t)), 0) >= 2 || s.rules?.deck === "nomercy")) return { type: "typhoon", card: ty };
 
   // 8. Add/Drop when their card would finish one of mine.
   const ad = handOf(s, p, "A_adddrop")[0];

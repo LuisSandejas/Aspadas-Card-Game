@@ -1,15 +1,16 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Logo, RedBird, TOKENS, TokenIcon } from "./art";
 import { Card } from "./Card";
 import { audio } from "./audio";
-import { type Client, GuestRoom, HostRoom, myName, myPid, saveName } from "./room";
+import { type Client, GuestRoom, HostRoom, hostedElsewhere, myName, myPid, parseCode, pidFor, saveName, saveRules, savedRules } from "./room";
+import type { Rules } from "./engine/game";
 import { Table } from "./Table";
 import { SEAT_COLOURS } from "./seats";
 import { SoundToggles } from "./Sound";
 import { HowTo } from "./HowTo";
 
-type Screen = "menu" | "friends" | "bots" | "rules";
+type Screen = "menu" | "friends" | "bots" | "rules" | "invite";
 
 function useClient(c: Client | null) {
   const [, set] = useState(0);
@@ -19,12 +20,80 @@ function useClient(c: Client | null) {
   }, [c]);
 }
 
-const urlRoom = () => (new URLSearchParams(location.search).get("room") ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5);
+/** The room in the address: ?room=CODE, or #room=CODE / #CODE from apps that move the query. */
+const urlRoom = () => {
+  const q = new URLSearchParams(location.search).get("room");
+  if (q) return parseCode(q);
+  const h = location.hash.replace(/^#/, "");
+  if (/^(room=)?[A-Za-z]{5}$/.test(h)) return parseCode(h.replace(/^room=/, ""));
+  return "";
+};
 function setUrlRoom(code: string | null) {
   const u = new URL(location.href);
   if (code) u.searchParams.set("room", code);
   else u.searchParams.delete("room");
+  u.hash = "";
   history.replaceState(null, "", u.toString());
+}
+
+/** The invite link for a room: this page's address, with nothing but the room (and a test network, if one is set). */
+export function inviteLink(code: string) {
+  const u = new URL(location.origin + location.pathname);
+  u.searchParams.set("room", code);
+  const net = new URLSearchParams(location.search).get("net");
+  if (net) u.searchParams.set("net", net);
+  return u.toString();
+}
+
+/** Copy text, falling back to the old way where the clipboard API is missing (plain http, older phones, some in-app browsers). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through */
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Deck and Halls, as two rows of choices. */
+export function RulesPicker({ rules, onChange, disabled }: { rules: Rules; onChange?: (r: Partial<Rules>) => void; disabled?: boolean }) {
+  const opt = (on: boolean, label: string, sub: string, id: string, f: () => void) => (
+    <button type="button" className={`rule-opt ${on ? "on" : ""}`} data-testid={id} disabled={disabled} aria-pressed={on} onClick={() => (audio.play("select"), f())}>
+      <b>{label}</b>
+      <small>{sub}</small>
+    </button>
+  );
+  return (
+    <div className="rules-pick">
+      <div className="rp-row">
+        <span className="rp-name">Deck</span>
+        {opt(rules.deck === "classic", "Classic", "the 106 card term", "deck-classic", () => onChange?.({ deck: "classic" }))}
+        {opt(rules.deck === "nomercy", "No Mercy", "debt chips and harsher cards", "deck-nomercy", () => onChange?.({ deck: "nomercy" }))}
+      </div>
+      <div className="rp-row">
+        <span className="rp-name">Halls</span>
+        {opt(!rules.halls, "Off", "no power-ups", "halls-off", () => onChange?.({ halls: false }))}
+        {opt(rules.halls, "On", "each player joins a hall", "halls-on", () => onChange?.({ halls: true }))}
+      </div>
+    </div>
+  );
 }
 
 export function App() {
@@ -32,23 +101,37 @@ export function App() {
   const [client, setClient] = useState<Client | null>(null);
   const [name, setName] = useState(myName());
   const [joinCode, setJoinCode] = useState(urlRoom());
+  const [rules, setRulesState] = useState<Rules>(savedRules());
+  const setRules = (r: Partial<Rules>) => {
+    const n = { ...rules, ...r };
+    setRulesState(n);
+    saveRules(n);
+  };
   useClient(client);
 
   const pid = useMemo(() => myPid(), []);
   const savedHost = useMemo(() => HostRoom.saved(), [client]);
   const savedGuest = useMemo(() => GuestRoom.saved(), [client]);
 
-  // Arriving by an invite link, or after a refresh.
+  // Arriving by an invite link, or after a refresh. (Once only, even under StrictMode's double run.)
+  const arrived = useRef(false);
   useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
     const code = urlRoom();
     if (!code) return;
+    setUrlRoom(code);
     const h = HostRoom.saved();
-    if (h && h.code === code) {
+    // Our own room after a refresh, unless another tab of this browser is hosting it right now.
+    if (h && h.code === code && !hostedElsewhere(code)) {
       setClient(new HostRoom(h.online, { pid, name: myName() || "Host" }, { restore: h }));
       return;
     }
-    if (myName()) setClient(new GuestRoom(code, { pid, name: myName() }));
-    else setScreen("friends");
+    if (myName() && GuestRoom.saved() === code) setClient(new GuestRoom(code, { pid: pidFor(code), name: myName() }));
+    else {
+      setJoinCode(code);
+      setScreen("invite");
+    }
   }, []);
 
   useEffect(() => {
@@ -98,7 +181,7 @@ export function App() {
               </button>
             )}
             {!savedHost && savedGuest && (
-              <button className="btn gold" onClick={() => go(new GuestRoom(savedGuest, { pid, name: nm }))}>
+              <button className="btn gold" onClick={() => go(new GuestRoom(savedGuest, { pid: pidFor(savedGuest), name: nm }))}>
                 Rejoin room {savedGuest}
               </button>
             )}
@@ -127,7 +210,7 @@ export function App() {
               onClick={() => {
                 remember();
                 HostRoom.forget();
-                go(new HostRoom(true, { pid, name: nm }));
+                go(new HostRoom(true, { pid, name: nm }, { rules }));
               }}
             >
               Create a room
@@ -139,14 +222,21 @@ export function App() {
                 value={joinCode}
                 placeholder="CODE"
                 maxLength={5}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                onChange={(e) => setJoinCode(parseCode(e.target.value))}
+                onPaste={(e) => {
+                  const c = parseCode(e.clipboardData.getData("text"));
+                  if (c) {
+                    e.preventDefault();
+                    setJoinCode(c);
+                  }
+                }}
               />
               <button
                 className="btn secondary"
                 disabled={joinCode.length !== 5}
                 onClick={() => {
                   remember();
-                  go(new GuestRoom(joinCode, { pid, name: nm }));
+                  go(new GuestRoom(joinCode, { pid: pidFor(joinCode), name: nm }));
                 }}
               >
                 Join
@@ -165,6 +255,7 @@ export function App() {
               <span>Your name</span>
               <input value={name} maxLength={16} placeholder="e.g. Wing" onChange={(e) => setName(e.target.value)} />
             </label>
+            <RulesPicker rules={rules} onChange={setRules} />
             <p className="hint">How many classmates?</p>
             <div className="bot-pick">
               {[1, 2, 3, 4].map((n) => (
@@ -174,7 +265,7 @@ export function App() {
                   onClick={() => {
                     remember();
                     HostRoom.forget();
-                    const h = new HostRoom(false, { pid, name: nm }, { bots: n });
+                    const h = new HostRoom(false, { pid, name: nm }, { bots: n, rules });
                     h.start();
                     go(h);
                   }}
@@ -190,6 +281,41 @@ export function App() {
             </div>
             <button className="btn ghost" onClick={() => (audio.play("back"), setScreen("menu"))}>
               Back
+            </button>
+          </motion.div>
+        )}
+
+        {screen === "invite" && (
+          <motion.div key="i" className="panel" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
+            <h2>You're invited</h2>
+            <p className="hint">
+              Room <b className="room-inline">{joinCode}</b> is waiting for you.
+            </p>
+            <form
+              className="invite-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                remember();
+                go(new GuestRoom(joinCode, { pid: pidFor(joinCode), name: nm }));
+              }}
+            >
+              <label className="field">
+                <span>Your name</span>
+                <input value={name} maxLength={16} placeholder="e.g. Wing" autoFocus onChange={(e) => setName(e.target.value)} />
+              </label>
+              <button className="btn primary big" type="submit" disabled={joinCode.length !== 5}>
+                Join room {joinCode}
+              </button>
+            </form>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                audio.play("back");
+                setUrlRoom(null);
+                setScreen("menu");
+              }}
+            >
+              Not now
             </button>
           </motion.div>
         )}
@@ -257,25 +383,24 @@ function Credits() {
 
 // ── lobby ──────────────────────────────────────────────────────────────────
 function Lobby({ client, onLeave }: { client: Client; onLeave: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const link = useMemo(() => {
-    const u = new URL(location.href);
-    u.search = "";
-    u.searchParams.set("room", client.code);
-    const net = new URLSearchParams(location.search).get("net");
-    if (net) u.searchParams.set("net", net);
-    return u.toString();
-  }, [client.code]);
-  const copy = async () => {
-    try {
-      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: "Red Bird Diaries", text: `Join my Red Bird Diaries room: ${client.code}`, url: link });
-      else await navigator.clipboard.writeText(link);
-      setCopied(true);
-      audio.play("select");
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      /* cancelled */
+  const [copied, setCopied] = useState<"" | "copied" | "manual">("");
+  const link = useMemo(() => inviteLink(client.code), [client.code]);
+  const linkRef = useRef<HTMLInputElement>(null);
+  const share = async () => {
+    // A phone's share sheet first; else the clipboard; else select the link so it can be copied by hand.
+    if (navigator.share && /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)) {
+      try {
+        await navigator.share({ title: "Red Bird Diaries", text: `Join my Red Bird Diaries room ${client.code}:`, url: link });
+        return;
+      } catch (e) {
+        if ((e as Error)?.name === "AbortError") return;
+      }
     }
+    const ok = await copyText(link);
+    setCopied(ok ? "copied" : "manual");
+    audio.play(ok ? "select" : "error");
+    if (!ok) linkRef.current?.select();
+    setTimeout(() => setCopied(""), 2200);
   };
   const seats = client.seats;
   return (
@@ -297,9 +422,11 @@ function Lobby({ client, onLeave }: { client: Client; onLeave: () => void }) {
             </div>
           </div>
         </div>
-        <button className="btn gold" onClick={copy}>
-          {copied ? "Link copied!" : "Share the invite link"}
+        <button className="btn gold" onClick={share} data-testid="share">
+          {copied === "copied" ? "Link copied!" : copied === "manual" ? "Copy the link below" : "Share the invite link"}
         </button>
+        <input className="invite-link" ref={linkRef} readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" data-testid="invite-link" />
+        <RulesPicker rules={client.rules} onChange={client.isHost ? (r) => client.setRules?.(r) : undefined} disabled={!client.isHost} />
         <ul className="seats">
           {seats.map((s, i) => (
             <motion.li key={s.pid} layout initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className={i === client.me ? "self" : ""}>
@@ -311,7 +438,7 @@ function Lobby({ client, onLeave }: { client: Client; onLeave: () => void }) {
               {s.bot && <span className="badge bot">bot</span>}
               {i === client.me && <span className="badge you">you</span>}
               {client.isHost && i !== client.me && (
-                <button className="x" onClick={() => client.removeSeat?.(i)} title="Remove">
+                <button className="x" onClick={() => client.removeSeat?.(i)} aria-label="Remove">
                   ×
                 </button>
               )}

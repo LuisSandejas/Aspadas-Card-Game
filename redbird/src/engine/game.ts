@@ -4,10 +4,18 @@
 //  redacted view (viewFor). Every move is checked here, so the UI never has to
 //  be trusted.
 // ─────────────────────────────────────────────────────────────────────────────
-import { COLOUR, DEFS, type Colour, bankable, deckKeys, isFree, isTutor, placeColours } from "./cards";
+import { COLOUR, DEFS, type Colour, type DeckMode, bankable, deckKeys, isFree, isTutor, placeColours } from "./cards";
+import { HALLS, HALL_IDS, type HallId, TUNE } from "./halls";
 
 export const HAND_MAX = 7;
 export const PLAYS = 3;
+
+export interface Rules {
+  deck: DeckMode;
+  /** Halls (power-ups) on or off. */
+  halls: boolean;
+}
+export const DEFAULT_RULES: Rules = { deck: "classic", halls: false };
 
 export interface Group {
   id: string;
@@ -15,6 +23,8 @@ export interface Group {
   cards: string[];
   distinction?: string;
   deans?: string;
+  /** No Mercy: a Study Pod, +2 cr on any group. */
+  pod?: string;
 }
 
 export interface Player {
@@ -24,18 +34,43 @@ export interface Player {
   hand: string[];
   transcript: string[];
   groups: Group[];
+  /** Turns this player has begun. */
+  turns?: number;
+  /** Halls: the one joined (null while choosing), and the three on offer. */
+  hall?: HallId | null;
+  offer?: HallId[];
+  /** Halls: the turn count from which an active power may be used again. */
+  ready?: number;
+  /** Hall III: the group under the seal. */
+  seal?: string | null;
+  /** Hall V: whose hand this player is looking at, and on which of their turns. */
+  peek?: { target: number; turn: number } | null;
+  /** Hall V: peeks taken this game. */
+  peeks?: number;
+  /** Colours this player has ever completed (Hall VIII). */
+  finished?: Colour[];
+}
+
+/** No Mercy: a debt chip, owed by `from` to `to`, settled from the hand on `from`'s next turn. */
+export interface Debt {
+  from: number;
+  to: number;
+  amount: number;
 }
 
 export type Hit =
   | { kind: "pay"; from: number; to: number; amount: number; source: string; label: string }
   | { kind: "transfer"; from: number; to: number; groupId: string; source: string }
-  | { kind: "snipe"; from: number; to: number; cardId: string; source: string }
-  | { kind: "swap"; from: number; to: number; mine: string; theirs: string; source: string };
+  | { kind: "snipe"; from: number; to: number; cardId: string; source: string; any?: boolean }
+  | { kind: "swap"; from: number; to: number; mine: string; theirs: string; source: string }
+  | { kind: "claw"; from: number; to: number; picks: string[]; source: string }
+  | { kind: "raid"; from: number; to: number; source: string };
 
 export type Pending =
   | { kind: "turn"; p: number }
   | { kind: "appeal"; p: number; hit: Hit; appeals: number }
   | { kind: "pay"; p: number; to: number; amount: number; label: string }
+  | { kind: "settle"; p: number; to: number; amount: number }
   | { kind: "place"; p: number; card: string; options: Colour[] }
   | { kind: "discard"; p: number; count: number };
 
@@ -45,29 +80,69 @@ export type Action =
   | { type: "move"; card: string; colour: Colour }
   | { type: "transfer"; card: string; target: number; groupId: string }
   | { type: "snipe"; card: string; target: number; cardId: string }
+  | { type: "priority"; card: string; target: number; cardId: string }
   | { type: "adddrop"; card: string; target: number; mine: string; theirs: string }
   | { type: "fine"; card: string; target: number }
   | { type: "typhoon"; card: string }
   | { type: "allnighter"; card: string }
   | { type: "distinction"; card: string; groupId: string }
   | { type: "deans"; card: string; groupId: string }
+  | { type: "pod"; card: string; groupId: string }
+  | { type: "clawback"; card: string; target: number; picks: string[] }
+  | { type: "raid"; card: string; target: number }
   | { type: "oh"; card: string; groupId: string; surges: string[]; target?: number }
   | { type: "end" }
   | { type: "appeal"; card: string }
   | { type: "accept" }
   | { type: "pay"; cards: string[] }
+  | { type: "settle"; cards: string[] }
   | { type: "receive"; colour: Colour }
-  | { type: "discard"; cards: string[] };
+  | { type: "discard"; cards: string[] }
+  | { type: "hall"; hall: HallId }
+  | { type: "seal"; groupId: string }
+  | { type: "peek"; target: number };
+
+/** Played instead of a card id, an appeal from the Hall VII token. */
+export const TOKEN = "hall";
 
 /** What happened, for the log and for the table's animations. */
 export interface GameEvent {
   n: number;
-  t: "start" | "turn" | "draw" | "bank" | "place" | "move" | "action" | "oh" | "appeal" | "cancel" | "pay" | "nopay" | "transfer" | "snipe" | "swap" | "receive" | "honour" | "discard" | "shuffle" | "graduate";
+  t:
+    | "start"
+    | "turn"
+    | "draw"
+    | "bank"
+    | "place"
+    | "move"
+    | "action"
+    | "oh"
+    | "appeal"
+    | "cancel"
+    | "pay"
+    | "nopay"
+    | "transfer"
+    | "snipe"
+    | "swap"
+    | "receive"
+    | "honour"
+    | "discard"
+    | "shuffle"
+    | "graduate"
+    | "hall"
+    | "seal"
+    | "block"
+    | "peek"
+    | "debt"
+    | "settle"
+    | "claw"
+    | "raid";
   p?: number;
   to?: number;
   key?: string;
   keys?: string[];
   amount?: number;
+  hall?: HallId;
   text: string;
 }
 
@@ -83,11 +158,20 @@ export interface GameState {
   hits: Hit[];
   /** Cards waiting for their receiver to choose a colour. */
   placing: { p: number; card: string }[];
-  phase: "play" | "over";
+  phase: "pick" | "play" | "over";
   winner: number | null;
   log: GameEvent[];
   n: number;
   rng: number;
+  rules: Rules;
+  /** No Mercy debt chips. */
+  debts: Debt[];
+  /** No Mercy: the turn player still has chips to settle before playing. */
+  settling?: boolean;
+  /** Hall IV: the turn player has charged their first fee. */
+  ohUsed?: boolean;
+  /** A new id for each game, so a rematch is never taken for an old state. */
+  gid?: string;
   /** In a view: how many cards are in the draw pile. */
   drawCount?: number;
 }
@@ -101,17 +185,44 @@ const fail = (m: string): never => {
 export const keyOf = (s: GameState, id: string) => s.deck[id];
 export const defOf = (s: GameState, id: string) => DEFS[s.deck[id]];
 export const valueOf = (s: GameState, id: string) => DEFS[s.deck[id]]?.value ?? 0;
+export const hallOf = (s: GameState, p: number): HallId | null => (s.rules?.halls ? (s.players[p]?.hall ?? null) : null);
+export const has = (s: GameState, p: number, h: HallId) => hallOf(s, p) === h;
+export const turnsOf = (s: GameState, p: number) => s.players[p].turns ?? 0;
+/** Is this player's active hall power ready (Hall III seal, V peek, VII token)? */
+export const powerReady = (s: GameState, p: number) => turnsOf(s, p) >= (s.players[p].ready ?? 0);
 
-/** Cards that count toward the group: a Free Elective alone counts for nothing. */
+export function playsFor(s: GameState, p: number): number {
+  if (has(s, p, "h1")) return TUNE.h1Plays;
+  return has(s, p, "h2") && turnsOf(s, p) >= TUNE.h2From ? TUNE.h2Plays : PLAYS;
+}
+/** Plays left for the turn player. */
+export const playsLeft = (s: GameState) => playsFor(s, s.turn) - s.plays;
+export function handMax(s: GameState, p: number): number {
+  if (has(s, p, "h1")) return TUNE.h1HandMax;
+  if (has(s, p, "h2")) return TUNE.h2HandMax;
+  return HAND_MAX;
+}
+function drawFor(s: GameState, p: number): number {
+  const t = turnsOf(s, p);
+  if (has(s, p, "h1")) return t <= TUNE.h1Skip ? 0 : TUNE.h1Draw;
+  if (has(s, p, "h2")) return t <= TUNE.h2Skip ? 0 : TUNE.h2Draw;
+  return 2;
+}
+
+/** Cards that count toward the group: a Free Elective alone counts for nothing,
+ *  and in No Mercy a group counts at most one Free Elective. */
 export function validCount(s: GameState, g: Group): number {
-  return g.cards.some((c) => !isFree(s.deck[c])) ? g.cards.length : 0;
+  const real = g.cards.filter((c) => !isFree(s.deck[c])).length;
+  if (!real) return 0;
+  const free = g.cards.length - real;
+  return real + (s.rules?.deck === "nomercy" ? Math.min(1, free) : free);
 }
 export const isComplete = (s: GameState, g: Group) => validCount(s, g) >= COLOUR[g.colour].need;
 
 export function fee(s: GameState, g: Group): number {
   const n = Math.min(validCount(s, g), COLOUR[g.colour].need);
   if (n <= 0) return 0;
-  return COLOUR[g.colour].ladder[n - 1] + (g.distinction ? 3 : 0) + (g.deans ? 4 : 0);
+  return COLOUR[g.colour].ladder[n - 1] + (g.distinction ? 3 : 0) + (g.deans ? 4 : 0) + (g.pod ? 2 : 0);
 }
 
 /** Colours in which this player holds a completed group (duplicates count once). */
@@ -126,7 +237,7 @@ export function groupOfCard(pl: Player, card: string): Group | undefined {
   return pl.groups.find((g) => g.cards.includes(card));
 }
 export function groupOfBonus(pl: Player, card: string): Group | undefined {
-  return pl.groups.find((g) => g.distinction === card || g.deans === card);
+  return pl.groups.find((g) => g.distinction === card || g.deans === card || g.pod === card);
 }
 
 /** Everything on the table this player could hand over, and its worth. */
@@ -137,10 +248,24 @@ export function payables(s: GameState, p: number): string[] {
     for (const c of g.cards) if (!isFree(s.deck[c])) out.push(c);
     if (g.deans) out.push(g.deans);
     if (g.distinction && !g.deans) out.push(g.distinction);
+    if (g.pod) out.push(g.pod);
   }
   return out;
 }
 export const tableWorth = (s: GameState, p: number) => payables(s, p).reduce((a, c) => a + valueOf(s, c), 0);
+/** No Mercy: hand cards that may settle a debt (a Free Elective may not). */
+export const settleables = (s: GameState, p: number) => s.players[p].hand.filter((c) => s.deck[c] && !isFree(s.deck[c]));
+export const debtsOf = (s: GameState, p: number) => (s.debts ?? []).filter((d) => d.from === p);
+
+/** Is this hit stopped by the target's Hall III seal? */
+export function sealBlocks(s: GameState, h: Hit): boolean {
+  const t = s.players[h.to];
+  if (!has(s, h.to, "h3") || !t.seal) return false;
+  if (h.kind === "transfer") return h.groupId === t.seal;
+  if (h.kind === "snipe") return groupOfCard(t, h.cardId)?.id === t.seal;
+  if (h.kind === "swap") return groupOfCard(t, h.theirs)?.id === t.seal;
+  return false;
+}
 
 function nextRand(s: GameState): number {
   // mulberry32
@@ -172,12 +297,17 @@ export interface NewGameOpts {
   players: { id: string; name: string; bot?: boolean }[];
   seed?: number;
   first?: number;
+  rules?: Partial<Rules>;
+  /** Halls already chosen (for tests and the simulation); skips the choosing. */
+  halls?: (HallId | null)[];
 }
 
 export function newGame(o: NewGameOpts): GameState {
   if (o.players.length < 2 || o.players.length > 5) fail("2 to 5 players");
+  const rules: Rules = { ...DEFAULT_RULES, ...(o.rules ?? {}) };
+  if (o.halls) rules.halls = true;
   const s: GameState = {
-    players: o.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, hand: [], transcript: [], groups: [] })),
+    players: o.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, hand: [], transcript: [], groups: [], turns: 0 })),
     deck: {},
     draw: [],
     discard: [],
@@ -191,14 +321,60 @@ export function newGame(o: NewGameOpts): GameState {
     log: [],
     n: 0,
     rng: (o.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0,
+    rules,
+    debts: [],
   };
-  deckKeys().forEach((k, i) => (s.deck[`c${i}`] = k));
+  s.gid = `G${Math.floor(nextRand(s) * 1e9).toString(36)}`;
+  deckKeys(rules.deck).forEach((k, i) => (s.deck[`c${i}`] = k));
   s.draw = Object.keys(s.deck);
   shuffle(s, s.draw);
   for (let r = 0; r < 5; r++) for (const p of s.players) p.hand.push(s.draw.shift()!);
   s.turn = o.first ?? Math.floor(nextRand(s) * s.players.length);
-  log(s, { t: "start", p: s.turn, text: `The term begins. ${nm(s, s.turn)} goes first.` });
+  log(s, { t: "start", p: s.turn, text: `The term begins${rules.deck === "nomercy" ? " with No Mercy" : ""}. ${nm(s, s.turn)} goes first.` });
+  if (rules.halls) {
+    if (o.halls) {
+      s.players.forEach((p, i) => (p.hall = o.halls![i] ?? null));
+      return startPlay(s);
+    }
+    // Three halls on offer to each player, spread so friends rarely share one.
+    let bag: HallId[] = [];
+    for (const p of s.players) {
+      const offer: HallId[] = [];
+      while (offer.length < 3) {
+        if (!bag.length) {
+          bag = HALL_IDS.filter((h) => !offer.includes(h));
+          shuffle(s, bag);
+        }
+        const h = bag.shift()!;
+        if (!offer.includes(h)) offer.push(h);
+      }
+      p.offer = offer;
+      p.hall = null;
+    }
+    s.phase = "pick";
+    return s;
+  }
   beginTurn(s);
+  return s;
+}
+
+function startPlay(s: GameState): GameState {
+  s.phase = "play";
+  for (const [i, p] of s.players.entries()) {
+    p.offer = undefined;
+    p.ready = p.hall === "h7" ? TUNE.h7Start : 0;
+    p.seal = null;
+    if (p.hall) log(s, { t: "hall", p: i, hall: p.hall, text: `${p.name} joins ${HALLS[p.hall].name}: ${HALLS[p.hall].title}.` });
+  }
+  beginTurn(s);
+  return s;
+}
+
+/** Fill in what an older saved game lacks, so it still plays. */
+export function upgrade(s: GameState): GameState {
+  if (!s.rules) s.rules = { ...DEFAULT_RULES };
+  if (!s.debts) s.debts = [];
+  for (const p of s.players) if (p.turns === undefined) p.turns = 0;
   return s;
 }
 
@@ -220,9 +396,14 @@ function drawCards(s: GameState, p: number, k: number) {
 
 function beginTurn(s: GameState) {
   s.plays = 0;
+  s.ohUsed = false;
   const p = s.turn;
+  const pl = s.players[p];
+  pl.turns = (pl.turns ?? 0) + 1;
+  pl.peek = null;
   log(s, { t: "turn", p, text: `${nm(s, p)}'s turn.` });
-  drawCards(s, p, s.players[p].hand.length === 0 ? 5 : 2);
+  drawCards(s, p, pl.hand.length === 0 ? 5 : drawFor(s, p));
+  s.settling = s.rules.deck === "nomercy";
   advance(s);
 }
 
@@ -247,6 +428,7 @@ function removeFromArea(s: GameState, p: number, card: string): boolean {
   if (b) {
     if (b.distinction === card) b.distinction = undefined;
     if (b.deans === card) b.deans = undefined;
+    if (b.pod === card) b.pod = undefined;
     normalize(s, p);
     return true;
   }
@@ -270,6 +452,7 @@ function normalize(s: GameState, p: number) {
       into.cards.push(card);
       if (from.distinction && !into.distinction) (into.distinction = from.distinction), (from.distinction = undefined);
       if (from.deans && !into.deans) (into.deans = from.deans), (from.deans = undefined);
+      if (from.pod && !into.pod && from.cards.length === 0) (into.pod = from.pod), (from.pod = undefined);
     }
   }
   for (const g of pl.groups) {
@@ -284,8 +467,13 @@ function normalize(s: GameState, p: number) {
       pl.transcript.push(g.distinction);
       g.distinction = undefined;
     }
+    if (g.pod && g.cards.length === 0) {
+      pl.transcript.push(g.pod);
+      g.pod = undefined;
+    }
   }
   pl.groups = pl.groups.filter((g) => g.cards.length > 0);
+  if (pl.seal && !pl.groups.some((g) => g.id === pl.seal)) pl.seal = null;
 }
 
 // ── flow ───────────────────────────────────────────────────────────────────
@@ -305,7 +493,26 @@ function checkGraduation(s: GameState): boolean {
   return false;
 }
 
-const hasAppeal = (s: GameState, p: number) => s.players[p].hand.some((c) => s.deck[c] === "A_appeal");
+/** Hall VIII: the first completion of each colour draws cards. */
+function checkFirsts(s: GameState) {
+  for (const [i, pl] of s.players.entries()) {
+    const done = completedColours(s, i);
+    const seen = (pl.finished ??= []);
+    for (const c of done)
+      if (!seen.includes(c)) {
+        seen.push(c);
+        if (has(s, i, "h8")) {
+          log(s, { t: "hall", p: i, hall: "h8", text: `High Table! ${pl.name} completes ${COLOUR[c].short} for the first time.` });
+          drawCards(s, i, TUNE.h8Draw);
+        }
+      }
+  }
+}
+
+const hasAppealCard = (s: GameState, p: number) => s.players[p].hand.some((c) => s.deck[c] === "A_appeal");
+/** Hall VII: may this player answer this hit with the token? */
+export const tokenReady = (s: GameState, p: number, h: Hit) => has(s, p, "h7") && h.to === p && powerReady(s, p) && (!TUNE.h7PayOnly || h.kind === "pay");
+export const canAppeal = (s: GameState, p: number, h: Hit) => hasAppealCard(s, p) || tokenReady(s, p, h);
 
 /** Resolve whatever can resolve without a decision, then stop at the next one. */
 function advance(s: GameState) {
@@ -314,6 +521,7 @@ function advance(s: GameState) {
     if (++guard > 1000) throw new Error("engine loop guard");
     if (checkGraduation(s)) return;
     if (s.pending && s.pending.kind !== "turn") return;
+    checkFirsts(s);
     if (s.placing.length) {
       const { p, card } = s.placing[0];
       const options = placeColours(s.deck[card]);
@@ -332,13 +540,35 @@ function advance(s: GameState) {
         s.hits.shift();
         continue;
       }
-      if (hasAppeal(s, hit.to)) {
+      if (sealBlocks(s, hit)) {
+        s.hits.shift();
+        const t = s.players[hit.to];
+        t.seal = null;
+        t.ready = turnsOf(s, hit.to) + TUNE.h3Recharge;
+        log(s, { t: "block", p: hit.to, to: hit.from, hall: "h3", text: `The Warden's Seal holds! ${nm(s, hit.from)} cannot take from ${t.name}'s group. The seal breaks.` });
+        continue;
+      }
+      if (canAppeal(s, hit.to, hit)) {
         s.pending = { kind: "appeal", p: hit.to, hit, appeals: 0 };
         return;
       }
       s.hits.shift();
       resolveHit(s, hit);
       continue;
+    }
+    // No Mercy: debts are settled at the start of the debtor's turn, before any play.
+    if (s.settling) {
+      const debt = (s.debts ?? []).find((d) => d.from === s.turn);
+      if (debt) {
+        if (settleables(s, s.turn).length === 0) {
+          s.debts.splice(s.debts.indexOf(debt), 1);
+          log(s, { t: "settle", p: s.turn, to: debt.to, amount: 0, text: `${nm(s, s.turn)} has nothing in hand to settle a debt chip with. It is torn up.` });
+          continue;
+        }
+        s.pending = { kind: "settle", p: s.turn, to: debt.to, amount: debt.amount };
+        return;
+      }
+      s.settling = false;
     }
     // Back to the player whose turn it is.
     s.pending = { kind: "turn", p: s.turn };
@@ -354,14 +584,26 @@ function hitStillValid(s: GameState, h: Hit): boolean {
   }
   if (h.kind === "snipe") {
     const g = groupOfCard(t, h.cardId);
-    return !!g && !isComplete(s, g);
+    return !!g && (!!h.any || !isComplete(s, g));
   }
   if (h.kind === "swap") {
     const g1 = groupOfCard(t, h.theirs);
     const g2 = groupOfCard(s.players[h.from], h.mine);
     return !!g1 && !isComplete(s, g1) && !!g2 && !isComplete(s, g2);
   }
+  if (h.kind === "claw") return h.picks.some((c) => t.transcript.includes(c));
+  if (h.kind === "raid") return t.hand.length > 0;
   return true;
+}
+
+/** What this player is charged, after their hall. */
+function charged(s: GameState, p: number, amount: number) {
+  return has(s, p, "h6") ? Math.max(0, amount - TUNE.h6Discount) : amount;
+}
+function addDebt(s: GameState, from: number, to: number, amount: number) {
+  if (amount <= 0) return;
+  s.debts.push({ from, to, amount });
+  log(s, { t: "debt", p: from, to, amount, text: `${nm(s, from)} cannot cover it and hands ${nm(s, to)} a debt chip for ${amount} cr.` });
 }
 
 function resolveHit(s: GameState, h: Hit) {
@@ -369,12 +611,17 @@ function resolveHit(s: GameState, h: Hit) {
   const T = s.players[h.to];
   switch (h.kind) {
     case "pay": {
-      if (h.amount <= 0) return;
+      const amount = charged(s, h.to, h.amount);
+      if (amount <= 0) {
+        if (h.amount > 0) log(s, { t: "nopay", p: h.to, to: h.from, hall: "h6", text: `${T.name}'s bursary covers it: nothing to pay.` });
+        return;
+      }
       if (tableWorth(s, h.to) <= 0) {
+        if (s.rules.deck === "nomercy") return addDebt(s, h.to, h.from, amount);
         log(s, { t: "nopay", p: h.to, to: h.from, text: `${T.name} has nothing on the table, and pays nothing.` });
         return;
       }
-      s.pending = { kind: "pay", p: h.to, to: h.from, amount: h.amount, label: h.label };
+      s.pending = { kind: "pay", p: h.to, to: h.from, amount, label: h.label };
       return;
     }
     case "transfer": {
@@ -389,7 +636,7 @@ function resolveHit(s: GameState, h: Hit) {
     }
     case "snipe": {
       removeFromArea(s, h.to, h.cardId);
-      log(s, { t: "snipe", p: h.from, to: h.to, key: s.deck[h.cardId], text: `${A.name} snipes ${cn(s, h.cardId)} from ${T.name}.` });
+      log(s, { t: "snipe", p: h.from, to: h.to, key: s.deck[h.cardId], text: `${A.name} ${h.any ? "takes" : "snipes"} ${cn(s, h.cardId)} from ${T.name}.` });
       s.placing.push({ p: h.from, card: h.cardId });
       return;
     }
@@ -398,6 +645,20 @@ function resolveHit(s: GameState, h: Hit) {
       removeFromArea(s, h.from, h.mine);
       log(s, { t: "swap", p: h.from, to: h.to, keys: [s.deck[h.mine], s.deck[h.theirs]], text: `Add/Drop: ${A.name} swaps ${cn(s, h.mine)} for ${T.name}'s ${cn(s, h.theirs)}.` });
       s.placing.push({ p: h.from, card: h.theirs }, { p: h.to, card: h.mine });
+      return;
+    }
+    case "claw": {
+      const got = h.picks.filter((c) => T.transcript.includes(c));
+      T.transcript = T.transcript.filter((c) => !got.includes(c));
+      A.transcript.push(...got);
+      const total = got.reduce((a, c) => a + valueOf(s, c), 0);
+      log(s, { t: "claw", p: h.from, to: h.to, keys: got.map((c) => s.deck[c]), amount: total, text: `Bursary Clawback: ${A.name} takes ${total} cr from ${T.name}'s bank.` });
+      return;
+    }
+    case "raid": {
+      const got = T.hand.splice(0);
+      A.hand.push(...got);
+      log(s, { t: "raid", p: h.from, to: h.to, amount: got.length, text: `Locker Raid! ${A.name} empties ${T.name}'s locker: ${got.length} card${got.length === 1 ? "" : "s"}.` });
       return;
     }
   }
@@ -417,7 +678,7 @@ function takeFromHand(s: GameState, p: number, card: string) {
   pl.hand.splice(i, 1);
 }
 function needPlays(s: GameState, n: number) {
-  if (s.plays + n > PLAYS) fail(n > 1 ? `that needs ${n} plays` : "no plays left this turn");
+  if (s.plays + n > playsFor(s, s.turn)) fail(n > 1 ? `that needs ${n} plays` : "no plays left this turn");
 }
 function expectKey(s: GameState, p: number, card: string, pred: (k: string) => boolean, what: string) {
   if (!s.players[p].hand.includes(card)) fail("that card is not in your hand");
@@ -430,6 +691,7 @@ const othersInOrder = (s: GameState, p: number) => {
   const N = s.players.length;
   return Array.from({ length: N - 1 }, (_, i) => (p + 1 + i) % N);
 };
+const noMercy = (s: GameState) => s.rules?.deck === "nomercy";
 
 // ── apply ──────────────────────────────────────────────────────────────────
 export function cloneState(s: GameState): GameState {
@@ -446,7 +708,27 @@ export function apply(state: GameState, p: number, a: Action): GameState {
   return s;
 }
 
+/** Who still has a decision to make. While halls are chosen, that may be several players. */
+export function waitingOn(s: GameState): number[] {
+  if (s.phase === "pick") return s.players.map((p, i) => (p.hall ? -1 : i)).filter((i) => i >= 0);
+  if (s.phase === "play" && s.pending) return [s.pending.p];
+  return [];
+}
+
 export function applyMut(s: GameState, p: number, a: Action): void {
+  if (!a || typeof a !== "object") fail("that cannot be done now");
+  if (s.phase === "pick") {
+    if (a.type !== "hall") fail("choose your hall first");
+    const pl = s.players[p];
+    if (!pl) fail("no such player");
+    if (pl.hall) fail("you have already chosen");
+    const ha = a as { type: "hall"; hall: HallId };
+    if (!pl.offer?.includes(ha.hall)) fail("that hall is not on offer");
+    pl.hall = ha.hall;
+    s.n++; // let every view see that something changed
+    if (s.players.every((x) => x.hall)) startPlay(s);
+    return;
+  }
   if (s.phase !== "play") fail("the game is over");
   const d = s.pending;
   if (!d) fail("nothing to decide");
@@ -459,13 +741,25 @@ export function applyMut(s: GameState, p: number, a: Action): void {
     case "appeal": {
       const hit = d!.hit;
       if (a.type === "appeal") {
-        expectKey(s, p, a.card, (k) => k === "A_appeal", "an Academic Appeal");
-        takeFromHand(s, p, a.card);
-        s.discard.push(a.card);
+        const viaToken = a.card === TOKEN;
+        if (viaToken) {
+          if (!tokenReady(s, p, hit)) fail("your Student Union token is not ready");
+          me.ready = turnsOf(s, p) + TUNE.h7Recharge;
+        } else {
+          expectKey(s, p, a.card, (k) => k === "A_appeal", "an Academic Appeal");
+          takeFromHand(s, p, a.card);
+          s.discard.push(a.card);
+        }
         const appeals = d!.appeals + 1;
-        log(s, { t: "appeal", p, key: "A_appeal", text: `${me.name} plays an Academic Appeal!${appeals > 1 ? " The appeal is appealed." : ""}` });
+        log(s, {
+          t: "appeal",
+          p,
+          key: viaToken ? undefined : "A_appeal",
+          hall: viaToken ? "h7" : undefined,
+          text: viaToken ? `${me.name} calls on the Student Union to appeal!` : `${me.name} plays an Academic Appeal!${appeals > 1 ? " The appeal is appealed." : ""}`,
+        });
         const next = appeals % 2 === 1 ? hit.from : hit.to;
-        if (hasAppeal(s, next)) {
+        if (canAppeal(s, next, hit)) {
           s.pending = { kind: "appeal", p: next, hit, appeals };
           return;
         }
@@ -479,7 +773,7 @@ export function applyMut(s: GameState, p: number, a: Action): void {
       if (a.type !== "pay") fail("choose what to pay");
       const pa = a as { type: "pay"; cards: string[] };
       const all = payables(s, p);
-      const pick = [...new Set(pa.cards)];
+      const pick = [...new Set(pa.cards ?? [])];
       for (const c of pick) if (!all.includes(c)) fail("you cannot pay with that card");
       const total = pick.reduce((x, c) => x + valueOf(s, c), 0);
       const worth = all.reduce((x, c) => x + valueOf(s, c), 0);
@@ -511,6 +805,39 @@ export function applyMut(s: GameState, p: number, a: Action): void {
       creditor.transcript.push(...toTranscript);
       for (const c of toArea) s.placing.push({ p: d!.to, card: c });
       log(s, { t: "pay", p, to: d!.to, amount: total, keys, text: total ? `${me.name} pays ${creditor.name} ${total} cr (${d!.label}).` : `${me.name} has nothing to give.` });
+      const short = d!.amount - total;
+      const to = d!.to;
+      s.pending = null;
+      if (noMercy(s) && short > 0) addDebt(s, p, to, short);
+      return advance(s);
+    }
+
+    case "settle": {
+      if (a.type !== "settle") fail("choose cards from your hand to settle the debt");
+      const sa = a as { type: "settle"; cards: string[] };
+      const all = settleables(s, p);
+      const pick = [...new Set(sa.cards ?? [])];
+      for (const c of pick) if (!all.includes(c)) fail(isFree(s.deck[c] ?? "") ? "a Free Elective cannot settle a debt" : "you cannot settle with that card");
+      const total = pick.reduce((x, c) => x + valueOf(s, c), 0);
+      const worth = all.reduce((x, c) => x + valueOf(s, c), 0);
+      if (total < d!.amount) {
+        if (total < worth || pick.length < all.length) fail(`you owe ${d!.amount} cr; hand over at least that much, or everything you can`);
+      } else {
+        const smallest = Math.min(...pick.map((c) => valueOf(s, c)));
+        if (total - smallest >= d!.amount) fail("that is more than you need to give");
+      }
+      const to = d!.to;
+      const creditor = s.players[to];
+      const i = s.debts.findIndex((x) => x.from === p && x.to === to);
+      if (i >= 0) s.debts.splice(i, 1);
+      for (const c of pick) takeFromHand(s, p, c);
+      // The creditor plays them at once: courses join their area, the rest is banked.
+      for (const c of pick) {
+        const k = DEFS[s.deck[c]].kind;
+        if (k === "course" || k === "cross") s.placing.push({ p: to, card: c });
+        else creditor.transcript.push(c);
+      }
+      log(s, { t: "settle", p, to, amount: total, keys: pick.map((c) => s.deck[c]), text: `${me.name} settles a debt chip: ${pick.length} card${pick.length === 1 ? "" : "s"} (${total} cr) from hand to ${creditor.name}.` });
       s.pending = null;
       return advance(s);
     }
@@ -529,7 +856,7 @@ export function applyMut(s: GameState, p: number, a: Action): void {
     case "discard": {
       if (a.type !== "discard") fail("choose cards to discard");
       const da = a as { type: "discard"; cards: string[] };
-      const pick = [...new Set(da.cards)];
+      const pick = [...new Set(da.cards ?? [])];
       if (pick.length !== d!.count) fail(`discard exactly ${d!.count}`);
       for (const c of pick) takeFromHand(s, p, c);
       s.discard.push(...pick);
@@ -554,7 +881,9 @@ function turnAction(s: GameState, p: number, a: Action) {
   const me = s.players[p];
   switch (a.type) {
     case "end": {
-      const over = me.hand.length - HAND_MAX;
+      // Hall I draws 3 and lets one go at the end of the turn.
+      const early = has(s, p, "h1") ? Math.min(TUNE.h1Discard, me.hand.length) : 0;
+      const over = Math.max(early, me.hand.length - handMax(s, p));
       if (over > 0) {
         s.pending = { kind: "discard", p, count: over };
         return;
@@ -568,10 +897,34 @@ function turnAction(s: GameState, p: number, a: Action) {
       const k = s.deck[a.card];
       if (DEFS[k].kind !== "cross") fail("only cross-listed cards can be moved");
       if (!placeColours(k).includes(a.colour)) fail("that card cannot count as that colour");
+      if (g!.colour === a.colour) fail("it already counts as that colour");
       g!.cards = g!.cards.filter((c) => c !== a.card);
       normalize(s, p);
       addToArea(s, p, a.card, a.colour);
       log(s, { t: "move", p, key: k, text: `${me.name} moves ${cn(s, a.card)} to ${COLOUR[a.colour].short}.` });
+      return advance(s);
+    }
+
+    case "seal": {
+      if (!has(s, p, "h3")) fail("only Hall III has a seal");
+      if (!me.seal && !powerReady(s, p)) fail("your new seal is not ready yet");
+      const g = findGroup(me, a.groupId);
+      if (!g) fail("choose one of your groups");
+      if (me.seal === a.groupId) fail("the seal is already there");
+      me.seal = a.groupId;
+      log(s, { t: "seal", p, hall: "h3", text: `${me.name} places the Warden's Seal on ${COLOUR[g!.colour].short}.` });
+      return advance(s);
+    }
+
+    case "peek": {
+      if (!has(s, p, "h5")) fail("only Hall V can peek");
+      if (!powerReady(s, p)) fail("you can peek again in a turn or two");
+      otherPlayer(s, p, a.target);
+      me.peek = { target: a.target, turn: turnsOf(s, p) };
+      me.ready = turnsOf(s, p) + TUNE.h5Every;
+      log(s, { t: "peek", p, to: a.target, hall: "h5", text: `${me.name} hears through the grapevine what ${nm(s, a.target)} is holding.` });
+      me.peeks = (me.peeks ?? 0) + 1;
+      if (TUNE.h5Draw && me.peeks % TUNE.h5DrawEvery === 0) drawCards(s, p, TUNE.h5Draw);
       return advance(s);
     }
 
@@ -588,6 +941,7 @@ function turnAction(s: GameState, p: number, a: Action) {
     case "place": {
       needPlays(s, 1);
       expectKey(s, p, a.card, (k) => DEFS[k].kind === "course" || DEFS[k].kind === "cross", "a course card");
+      if (has(s, p, "h2") && TUNE.h2NoCourse && s.plays >= PLAYS) fail("your extra play cannot enrol a course");
       if (!placeColours(s.deck[a.card]).includes(a.colour)) fail("that card cannot count as that colour");
       takeFromHand(s, p, a.card);
       addToArea(s, p, a.card, a.colour);
@@ -626,6 +980,19 @@ function turnAction(s: GameState, p: number, a: Action) {
       return advance(s);
     }
 
+    case "pod": {
+      needPlays(s, 1);
+      expectKey(s, p, a.card, (k) => k === "A_pod", "a Study Pod");
+      const g = findGroup(me, a.groupId);
+      if (!g || validCount(s, g) < 1) fail("put it on one of your course groups");
+      if (g!.pod) fail("that group already has a Study Pod");
+      takeFromHand(s, p, a.card);
+      g!.pod = a.card;
+      s.plays++;
+      log(s, { t: "honour", p, key: "A_pod", text: `${me.name} books a Study Pod for ${COLOUR[g!.colour].short}: its fee rises by 2 cr.` });
+      return advance(s);
+    }
+
     case "fine":
     case "typhoon": {
       needPlays(s, 1);
@@ -635,12 +1002,15 @@ function turnAction(s: GameState, p: number, a: Action) {
       takeFromHand(s, p, a.card);
       s.discard.push(a.card);
       s.plays++;
+      const nine = has(s, p, "h9");
       if (a.type === "fine") {
-        log(s, { t: "action", p, to: a.target, key, amount: 5, text: `${me.name} plays Library Fine on ${nm(s, a.target)}: 5 cr.` });
-        s.hits.push({ kind: "pay", from: p, to: a.target, amount: 5, source: a.card, label: "Library Fine" });
+        const amt = nine ? TUNE.h9Fine : 5;
+        log(s, { t: "action", p, to: a.target, key, amount: amt, text: `${me.name} plays Library Fine on ${nm(s, a.target)}: ${amt} cr.` });
+        s.hits.push({ kind: "pay", from: p, to: a.target, amount: amt, source: a.card, label: "Library Fine" });
       } else {
-        log(s, { t: "action", p, key, amount: 2, text: `Typhoon Signal No. 8! Everyone pays ${me.name} 2 cr.` });
-        for (const t of othersInOrder(s, p)) s.hits.push({ kind: "pay", from: p, to: t, amount: 2, source: a.card, label: "Typhoon Signal No. 8" });
+        const amt = nine ? TUNE.h9Typhoon : 2;
+        log(s, { t: "action", p, key, amount: amt, text: `Typhoon Signal No. 8! Everyone pays ${me.name} ${amt} cr.` });
+        for (const t of othersInOrder(s, p)) s.hits.push({ kind: "pay", from: p, to: t, amount: amt, source: a.card, label: "Typhoon Signal No. 8" });
       }
       return advance(s);
     }
@@ -659,18 +1029,20 @@ function turnAction(s: GameState, p: number, a: Action) {
       return advance(s);
     }
 
-    case "snipe": {
+    case "snipe":
+    case "priority": {
       needPlays(s, 1);
-      expectKey(s, p, a.card, (k) => k === "A_snipe", "a Waitlist Snipe");
+      const any = a.type === "priority";
+      expectKey(s, p, a.card, (k) => k === (any ? "A_priority" : "A_snipe"), any ? "a Priority Enrolment" : "a Waitlist Snipe");
       otherPlayer(s, p, a.target);
       const g = groupOfCard(s.players[a.target], a.cardId);
       if (!g) fail("choose a course card from their area");
-      if (isComplete(s, g!)) fail("you cannot snipe from a completed group");
+      if (!any && isComplete(s, g!)) fail("you cannot snipe from a completed group");
       takeFromHand(s, p, a.card);
       s.discard.push(a.card);
       s.plays++;
-      log(s, { t: "action", p, to: a.target, key: "A_snipe", text: `${me.name} plays Waitlist Snipe on ${nm(s, a.target)}'s ${cn(s, a.cardId)}.` });
-      s.hits.push({ kind: "snipe", from: p, to: a.target, cardId: a.cardId, source: a.card });
+      log(s, { t: "action", p, to: a.target, key: any ? "A_priority" : "A_snipe", text: `${me.name} plays ${any ? "Priority Enrolment" : "Waitlist Snipe"} on ${nm(s, a.target)}'s ${cn(s, a.cardId)}.` });
+      s.hits.push({ kind: "snipe", from: p, to: a.target, cardId: a.cardId, source: a.card, any });
       return advance(s);
     }
 
@@ -690,6 +1062,35 @@ function turnAction(s: GameState, p: number, a: Action) {
       return advance(s);
     }
 
+    case "clawback": {
+      needPlays(s, 1);
+      expectKey(s, p, a.card, (k) => k === "A_clawback", "a Bursary Clawback");
+      otherPlayer(s, p, a.target);
+      const picks = [...new Set(a.picks ?? [])];
+      const bank = s.players[a.target].transcript;
+      if (!picks.length || picks.length > 2) fail("choose one or two cards from their bank");
+      if (!picks.every((c) => bank.includes(c))) fail("choose cards from their bank");
+      takeFromHand(s, p, a.card);
+      s.discard.push(a.card);
+      s.plays++;
+      log(s, { t: "action", p, to: a.target, key: "A_clawback", text: `${me.name} plays Bursary Clawback on ${nm(s, a.target)}'s bank.` });
+      s.hits.push({ kind: "claw", from: p, to: a.target, picks, source: a.card });
+      return advance(s);
+    }
+
+    case "raid": {
+      needPlays(s, 1);
+      expectKey(s, p, a.card, (k) => k === "A_raid", "a Locker Raid");
+      otherPlayer(s, p, a.target);
+      if (!s.players[a.target].hand.length) fail("their locker is empty");
+      takeFromHand(s, p, a.card);
+      s.discard.push(a.card);
+      s.plays++;
+      log(s, { t: "action", p, to: a.target, key: "A_raid", text: `${me.name} plays Locker Raid on ${nm(s, a.target)}.` });
+      s.hits.push({ kind: "raid", from: p, to: a.target, source: a.card });
+      return advance(s);
+    }
+
     case "oh": {
       const surges = [...new Set(a.surges ?? [])];
       if (surges.length > 2) fail("at most two Exam Week Surges");
@@ -702,12 +1103,16 @@ function turnAction(s: GameState, p: number, a: Action) {
       if (!isTutor(key) && !DEFS[key].colours!.includes(g!.colour)) fail("that group's colour is not on this card");
       const tutor = isTutor(key);
       if (tutor) otherPlayer(s, p, a.target ?? -1);
-      const amount = fee(s, g!) * 2 ** surges.length;
+      // Hall IV: the first fee each turn is raised, but never on top of a Surge.
+      const hike = has(s, p, "h4") && !s.ohUsed && surges.length === 0;
+      s.ohUsed = true;
+      const base = fee(s, g!) * 2 ** surges.length;
+      const amount = hike ? base + Math.min(TUNE.h4Cap, base * (TUNE.h4Mult - 1)) : base;
       takeFromHand(s, p, a.card);
       for (const x of surges) takeFromHand(s, p, x);
       s.discard.push(a.card, ...surges);
       s.plays += 1 + surges.length;
-      const label = `${tutor ? "Private Tutoring" : "Office Hours"}: ${COLOUR[g!.colour].short}${surges.length ? `, Surge ×${2 ** surges.length}` : ""}`;
+      const label = `${tutor ? "Private Tutoring" : "Office Hours"}: ${COLOUR[g!.colour].short}${surges.length ? `, Surge ×${2 ** surges.length}` : ""}${hike ? ", Rent Hike" : ""}`;
       const targets = tutor ? [a.target!] : othersInOrder(s, p);
       log(s, {
         t: "oh",
@@ -716,6 +1121,7 @@ function turnAction(s: GameState, p: number, a: Action) {
         key,
         keys: surges.map(() => "A_surge"),
         amount,
+        hall: hike ? "h4" : undefined,
         text: tutor ? `${me.name} charges ${nm(s, a.target!)} for Private Tutoring in ${COLOUR[g!.colour].short}: ${amount} cr.` : `${me.name} holds Office Hours in ${COLOUR[g!.colour].short}: everyone pays ${amount} cr.`,
       });
       for (const t of targets) s.hits.push({ kind: "pay", from: p, to: t, amount, source: a.card, label });
@@ -739,6 +1145,7 @@ export function ohGroups(s: GameState, p: number, card: string): Group[] {
 export function playable(s: GameState, p: number, card: string): boolean {
   const k = s.deck[card];
   const d = DEFS[k];
+  if (!d) return false;
   const others = othersInOrder(s, p);
   switch (d.kind) {
     case "credit":
@@ -761,12 +1168,20 @@ export function playable(s: GameState, p: number, card: string): boolean {
           return others.some((t) => s.players[t].groups.some((g) => isComplete(s, g)));
         case "snipe":
           return others.some((t) => s.players[t].groups.some((g) => !isComplete(s, g)));
+        case "priority":
+          return others.some((t) => s.players[t].groups.length > 0);
         case "adddrop":
           return s.players[p].groups.some((g) => !isComplete(s, g)) && others.some((t) => s.players[t].groups.some((g) => !isComplete(s, g)));
         case "distinction":
           return s.players[p].groups.some((g) => isComplete(s, g) && COLOUR[g.colour].honours && !g.distinction);
         case "deans":
           return s.players[p].groups.some((g) => isComplete(s, g) && !!g.distinction && !g.deans);
+        case "pod":
+          return s.players[p].groups.some((g) => validCount(s, g) >= 1 && !g.pod);
+        case "clawback":
+          return others.some((t) => s.players[t].transcript.length > 0);
+        case "raid":
+          return others.some((t) => s.players[t].hand.length > 0);
       }
   }
   return false;
@@ -779,14 +1194,20 @@ export const HIDDEN = "?";
 export function viewFor(s: GameState, p: number): GameState {
   const v = cloneState(s);
   const seen = new Set<string>();
+  const pk = s.players[p]?.peek;
+  const peeking = pk && s.phase === "play" && s.turn === p && pk.turn === turnsOf(s, p) ? pk.target : -1;
   v.players.forEach((pl, i) => {
-    if (i !== p) pl.hand = pl.hand.map((_, j) => `${HIDDEN}${i}_${j}`);
+    if (i !== p && i !== peeking) pl.hand = pl.hand.map((_, j) => `${HIDDEN}${i}_${j}`);
+    if (i !== p) pl.offer = undefined;
+    // Halls stay secret until everyone has chosen.
+    if (i !== p && s.phase === "pick") pl.hall = pl.hall ? ("?" as HallId) : null;
     for (const c of pl.hand) seen.add(c);
     for (const c of pl.transcript) seen.add(c);
     for (const g of pl.groups) {
       for (const c of g.cards) seen.add(c);
       if (g.distinction) seen.add(g.distinction);
       if (g.deans) seen.add(g.deans);
+      if (g.pod) seen.add(g.pod);
     }
   });
   for (const c of v.discard) seen.add(c);
@@ -797,10 +1218,9 @@ export function viewFor(s: GameState, p: number): GameState {
   for (const c of seen) if (s.deck[c]) deck[c] = s.deck[c];
   v.deck = deck;
   v.rng = 0;
-  // A pending appeal for someone else should not show what they could do.
   return v;
 }
 
 export function legalSummary(s: GameState, p: number): { plays: number; canAct: boolean } {
-  return { plays: PLAYS - s.plays, canAct: !!s.pending && s.pending.p === p };
+  return { plays: playsFor(s, s.turn) - s.plays, canAct: !!s.pending && s.pending.p === p };
 }

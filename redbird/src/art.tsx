@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import type { ReactNode } from "react";
 import type { ActionId, Colour } from "./engine/cards";
+import { HALLS, type HallId } from "./engine/halls";
 
 type P = { size?: number; className?: string };
 
@@ -151,6 +152,11 @@ export function SubjectIcon({ colour, size = 32 }: { colour: Colour; size?: numb
 // ── actions ────────────────────────────────────────────────────────────────
 export function ActionIcon({ id, size = 40 }: { id: ActionId; size?: number }) {
   switch (id) {
+    case "priority":
+    case "clawback":
+    case "raid":
+    case "pod":
+      return <NoMercyIcon id={id} size={size} />;
     case "transfer": // registry stamp
       return (
         <Svg size={size}>
@@ -256,6 +262,172 @@ export function ActionIcon({ id, size = 40 }: { id: ActionId; size?: number }) {
         </Svg>
       );
   }
+}
+
+// ── No Mercy ──
+export function NoMercyIcon({ id, size = 40 }: { id: "priority" | "clawback" | "raid" | "pod"; size?: number }) {
+  switch (id) {
+    case "priority": // a registration slip with a gold priority star and a grabbing arrow
+      return (
+        <Svg size={size}>
+          <rect x="10" y="8" width="34" height="46" rx="3" fill="#fff" />
+          <path d="M16 18h20M16 26h22M16 34h14" />
+          <path d="M44 28l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#f6c344" />
+          <path d="M6 58c8-4 18-4 24-14" stroke="#d8342c" strokeWidth="3" />
+          <path d="M24 40l6 4-2 7" stroke="#d8342c" strokeWidth="3" />
+        </Svg>
+      );
+    case "clawback": // a bank note pulled back by a hook
+      return (
+        <Svg size={size}>
+          <rect x="6" y="22" width="40" height="24" rx="3" fill="#cfe9cf" />
+          <circle cx="26" cy="34" r="7" fill="#3f6b4f" />
+          <text x="26" y="38" textAnchor="middle" fontFamily="Barlow Condensed, system-ui" fontWeight="700" fontSize="10" fill="#fff" stroke="none">$</text>
+          <path d="M58 6v20a8 8 0 0 1-16 0v-2" strokeWidth="4" />
+          <path d="M58 6v20a8 8 0 0 1-16 0v-2" stroke="#9aa3b5" strokeWidth="2" />
+          <path d="M42 22l-4 4M42 22l4 4" />
+          <path d="M10 54h30" stroke="#d8342c" strokeDasharray="4 3" />
+        </Svg>
+      );
+    case "raid": // an open locker, emptied
+      return (
+        <Svg size={size}>
+          <rect x="12" y="6" width="26" height="52" rx="2" fill="#7c8aa8" />
+          <path d="M18 12h14M18 16h14M18 20h14" stroke="#cfd6e4" strokeWidth="2" />
+          <path d="M38 6l16 6v40l-16 6z" fill="#a9b6d1" />
+          <circle cx="44" cy="34" r="2.5" fill="#f6c344" />
+          <rect x="16" y="30" width="18" height="12" rx="1" fill="#2b2d33" />
+          <path d="M6 44l8-4M4 52l10-2" stroke="#d8342c" />
+        </Svg>
+      );
+    case "pod": // a study pod: a booth with a lamp
+      return (
+        <Svg size={size}>
+          <path d="M8 56V20a24 14 0 0 1 48 0v36z" fill="#5fb8ff" />
+          <path d="M16 56V26a16 10 0 0 1 32 0v30z" fill="#e9f3ff" />
+          <path d="M22 44h20v6H22z" fill="#b0703c" />
+          <path d="M38 30v8M34 30h8" stroke="#f6c344" strokeWidth="3" />
+          <path d="M26 38a4 4 0 0 1 8 0" fill="#ffd8b0" />
+          <path d="M44 8l4-4M50 12l5-2" stroke="#f6c344" />
+        </Svg>
+      );
+  }
+}
+
+/** A debt chip: a red token with an IOU. */
+export function DebtChip({ size = 24, amount }: { size?: number; amount?: number }) {
+  return (
+    <Svg size={size}>
+      <circle cx="32" cy="32" r="27" fill="#b8392c" />
+      <circle cx="32" cy="32" r="19" fill="#e2564a" strokeDasharray="5 4" />
+      <text x="32" y={amount !== undefined ? 31 : 38} textAnchor="middle" fontFamily="Barlow Condensed, system-ui" fontWeight="700" fontSize={amount !== undefined ? 13 : 16} fill="#fff" stroke="none">
+        IOU
+      </text>
+      {amount !== undefined && (
+        <text x="32" y="46" textAnchor="middle" fontFamily="Barlow Condensed, system-ui" fontWeight="700" fontSize="13" fill="#ffe2a8" stroke="none">
+          {amount}
+        </text>
+      )}
+    </Svg>
+  );
+}
+
+// ── the halls: a crest for each, in its own colour ─────────────────────────
+function HallEmblem({ h }: { h: HallId }) {
+  switch (h) {
+    case "h1": // the sun over the sea
+      return (
+        <g>
+          <path d="M18 38a14 14 0 0 1 28 0z" fill="#ffd96b" />
+          <path d="M32 16v5M20 21l3 4M44 21l-3 4M14 31h4M46 31h4" stroke="#ffd96b" />
+          <path d="M14 42c4-2 8 2 12 0s8 2 12 0 8 2 12 0" stroke="#9ed3ff" />
+        </g>
+      );
+    case "h2": // a rising bar chart and a star
+      return (
+        <g>
+          <rect x="16" y="34" width="7" height="10" fill="#fff" />
+          <rect x="26" y="28" width="7" height="16" fill="#fff" />
+          <rect x="36" y="22" width="7" height="22" fill="#ffd96b" />
+          <path d="M44 12l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#ffd96b" />
+        </g>
+      );
+    case "h3": // a wax seal
+      return (
+        <g>
+          <circle cx="32" cy="30" r="12" fill="#d8342c" />
+          <circle cx="32" cy="30" r="7" fill="#b02018" />
+          <path d="M28 30l3 3 6-6" stroke="#ffd96b" />
+          <path d="M26 40l-4 8 6-2 2 5 2-9M38 40l4 8-6-2-2 5-2-9" fill="#d8342c" />
+        </g>
+      );
+    case "h4": // a house with a rising arrow
+      return (
+        <g>
+          <path d="M16 32l14-12 14 12v12H16z" fill="#fff" />
+          <rect x="26" y="34" width="8" height="10" fill="#8f5bdc" />
+          <path d="M38 22l8-8M40 14h6v6" stroke="#ffd96b" strokeWidth="3" />
+        </g>
+      );
+    case "h5": // a vine leaf and an ear of gossip
+      return (
+        <g>
+          <path d="M20 44c0-14 8-24 24-26-2 16-10 24-24 26z" fill="#9be08a" />
+          <path d="M20 44c6-6 12-12 18-20" />
+          <path d="M40 34a6 6 0 1 1 6 6" stroke="#fff" strokeWidth="2.4" />
+          <path d="M46 30a10 10 0 0 1 4 8" stroke="#fff" strokeWidth="2" />
+        </g>
+      );
+    case "h6": // a coin with a ribbon
+      return (
+        <g>
+          <circle cx="32" cy="28" r="12" fill="#ffd96b" />
+          <circle cx="32" cy="28" r="8" fill="#f6c344" />
+          <text x="32" y="32.5" textAnchor="middle" fontFamily="Barlow Condensed, system-ui" fontWeight="700" fontSize="12" fill="#8c6d12" stroke="none">cr</text>
+          <path d="M24 38l-4 10 6-2 3 5 2-10M40 38l4 10-6-2-3 5-2-10" fill="#fff" />
+        </g>
+      );
+    case "h7": // a megaphone
+      return (
+        <g>
+          <path d="M18 26h8l18-10v28L26 34h-8z" fill="#fff" />
+          <path d="M22 34l2 10h6l-2-10" fill="#fff" />
+          <path d="M48 24c3 2 3 6 0 8M51 20c5 4 5 12 0 16" stroke="#ffd96b" strokeWidth="2.4" />
+        </g>
+      );
+    case "h8": // a goblet at high table
+      return (
+        <g>
+          <path d="M22 16h20c0 12-4 18-10 18s-10-6-10-18z" fill="#ffd96b" />
+          <path d="M32 34v8M24 46h16" strokeWidth="3" />
+          <path d="M26 22h12" stroke="#fff" />
+        </g>
+      );
+    case "h9": // a ledger with a red tick
+      return (
+        <g>
+          <rect x="18" y="16" width="26" height="30" rx="2" fill="#fff" />
+          <path d="M22 24h14M22 30h18M22 36h10" stroke="#9aa3b5" strokeWidth="2" />
+          <path d="M34 38l4 4 10-12" stroke="#ff4a4a" strokeWidth="3.4" />
+        </g>
+      );
+  }
+}
+
+/** A hall's crest: a shield in the hall's colour, its emblem, and its numeral. */
+export function HallCrest({ h, size = 40, dim = false }: { h: HallId; size?: number; dim?: boolean }) {
+  const info = HALLS[h];
+  return (
+    <svg viewBox="0 0 64 72" width={(size * 64) / 72} height={size} aria-hidden fill="none" stroke={INK} strokeWidth={SW} strokeLinejoin="round" strokeLinecap="round" style={dim ? { opacity: 0.45, filter: "grayscale(0.6)" } : undefined}>
+      <path d="M32 3L58 10v22c0 18-12 30-26 36C18 62 6 50 6 32V10z" fill={info.colour} stroke="#e6c878" strokeWidth="3" />
+      <path d="M32 9l20 5v18c0 14-9 24-20 29-11-5-20-15-20-29V14z" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="1.5" />
+      <HallEmblem h={h} />
+      <rect x="14" y="50" width="36" height="12" rx="3" fill="#0d1a30" stroke="#e6c878" strokeWidth="1.6" />
+      <text x="32" y="59.5" textAnchor="middle" fontFamily="Barlow Condensed, system-ui" fontWeight="700" fontSize="10" letterSpacing="0.5" fill="#e6c878" stroke="none">
+        {info.numeral}
+      </text>
+    </svg>
+  );
 }
 
 /** The door with its OPEN sign. */

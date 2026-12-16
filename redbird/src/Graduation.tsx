@@ -2,7 +2,6 @@ import { motion } from "framer-motion";
 import { useEffect, useMemo } from "react";
 import { RedBird, TokenIcon } from "./art";
 import { audio } from "./audio";
-import { COLOUR } from "./engine/cards";
 import { type GameState, completedColours, isComplete, tableWorth } from "./engine/game";
 import { GroupView } from "./Zones";
 import { seatColour, seatToken } from "./seats";
@@ -63,8 +62,8 @@ export function Graduation({ s, me, client, onLeave }: { s: GameState; me: numbe
         <p className="grad-sub">{won ? "Three requirements complete. The red bird salutes you." : "Better luck next term. The red bird believes in you."}</p>
         <div className="grad-groups">
           {three.map((g, i) => (
-            <motion.div key={g.id} initial={{ y: 40, opacity: 0, rotate: -4 + i * 4 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.8 + i * 0.15 }} title={COLOUR[g.colour].name}>
-              <GroupView s={s} g={g} size="table" />
+            <motion.div key={g.id} initial={{ y: 40, opacity: 0, rotate: -4 + i * 4 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.8 + i * 0.15 }}>
+              <GroupView s={s} g={g} size="table" still />
             </motion.div>
           ))}
         </div>
