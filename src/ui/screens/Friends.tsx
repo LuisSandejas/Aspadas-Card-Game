@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Btn, Screen, Seg } from "./common";
 import { Portrait } from "../art/Portrait";
 import type { Profile } from "../../data/progress";
@@ -9,6 +9,9 @@ import type { Level } from "../../ai/ai";
 import { GuestLobby, HostLobby, roomCode, type LobbySeat } from "../../net/lobby";
 import { openTransport } from "../../net/transport";
 import type { MatchClient } from "../../game/match";
+import { clearGuest, saveGuest, type GuestSave } from "../../game/save";
+
+export type OnlineStart = (c: MatchClient, dispose: () => void, lobby: HostLobby | GuestLobby) => void;
 
 export interface HotseatOpts {
   format: "1v1" | "coop" | "2v2";
@@ -18,8 +21,8 @@ export interface HotseatOpts {
 
 const CMDS = Object.keys(COMMANDS) as CommandId[];
 
-export function Friends({ profile, onBack, onHotseat, onOnline }: { profile: Profile; onBack: () => void; onHotseat: (o: HotseatOpts) => void; onOnline: (c: MatchClient, dispose: () => void) => void }) {
-  const [tab, setTab] = useState<"local" | "online">("local");
+export function Friends({ profile, onBack, onHotseat, onOnline, rejoin }: { profile: Profile; onBack: () => void; onHotseat: (o: HotseatOpts) => void; onOnline: OnlineStart; rejoin?: GuestSave | null }) {
+  const [tab, setTab] = useState<"local" | "online">(rejoin ? "online" : "local");
   return (
     <Screen title="Play with Companions" onBack={onBack} className="friends">
       <Seg
@@ -30,7 +33,7 @@ export function Friends({ profile, onBack, onHotseat, onOnline }: { profile: Pro
           { v: "online", label: "From afar" },
         ]}
       />
-      {tab === "local" ? <Hotseat profile={profile} onStart={onHotseat} /> : <Online profile={profile} onOnline={onOnline} />}
+      {tab === "local" ? <Hotseat profile={profile} onStart={onHotseat} /> : <Online profile={profile} onOnline={onOnline} rejoin={rejoin} />}
     </Screen>
   );
 }
@@ -69,7 +72,7 @@ function Hotseat({ profile, onStart }: { profile: Profile; onStart: (o: HotseatO
   );
 }
 
-function Online({ profile, onOnline }: { profile: Profile; onOnline: (c: MatchClient, dispose: () => void) => void }) {
+function Online({ profile, onOnline, rejoin }: { profile: Profile; onOnline: OnlineStart; rejoin?: GuestSave | null }) {
   const [mode, setMode] = useState<"menu" | "host" | "join">("menu");
   const [host, setHost] = useState<HostLobby | null>(null);
   const [guest, setGuest] = useState<GuestLobby | null>(null);
@@ -90,18 +93,41 @@ function Online({ profile, onOnline }: { profile: Profile; onOnline: (c: MatchCl
     setMode("host");
     setBusy(false);
   };
-  const joinIt = async () => {
-    const c = code.trim().toUpperCase();
+  const joinIt = async (again?: GuestSave) => {
+    const c = (again?.code ?? code).trim().toUpperCase();
     if (c.length < 4) return;
     setBusy(true);
     const t = await openTransport(c);
-    setGuest(new GuestLobby(t, me));
+    const g = new GuestLobby(t, me, again ? { token: again.token } : undefined);
+    // Keep the seat's token for this tab, so a refresh can take the seat again.
+    g.onSeated = (seat) => saveGuest({ code: c, token: g.token, seat });
+    setGuest(g);
     setMode("join");
     setBusy(false);
   };
+  // A refresh in the middle of a battle: go back to the same table.
+  const tried = useRef(false);
+  useEffect(() => {
+    if (rejoin && !tried.current) {
+      tried.current = true;
+      joinIt(rejoin);
+    }
+  }, [rejoin]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (mode === "host" && host) return <HostView lobby={host} onCancel={() => { host.dispose(); setHost(null); setMode("menu"); }} onStart={() => onOnline(host.start(), () => host.dispose())} />;
-  if (mode === "join" && guest) return <GuestView lobby={guest} onCancel={() => { guest.dispose(); setGuest(null); setMode("menu"); }} onMatch={(m) => onOnline(m, () => guest.dispose())} />;
+  if (mode === "host" && host) return <HostView lobby={host} onCancel={() => { host.dispose(); setHost(null); setMode("menu"); }} onStart={() => onOnline(host.start(), () => host.dispose(), host)} />;
+  if (mode === "join" && guest)
+    return (
+      <GuestView
+        lobby={guest}
+        onCancel={() => {
+          clearGuest();
+          guest.dispose();
+          setGuest(null);
+          setMode("menu");
+        }}
+        onMatch={(m) => onOnline(m, () => guest.dispose(), guest)}
+      />
+    );
 
   return (
     <div className="panel form online">
@@ -124,7 +150,7 @@ function Online({ profile, onOnline }: { profile: Profile; onOnline: (c: MatchCl
         <div>
           <h3>Join a table</h3>
           <input className="code-input" placeholder="CODE" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === "Enter" && joinIt()} />
-          <Btn big disabled={busy || code.trim().length < 4} onClick={joinIt}>
+          <Btn big disabled={busy || code.trim().length < 4} onClick={() => joinIt()}>
             {busy ? "Seeking the table" : "Join"}
           </Btn>
         </div>

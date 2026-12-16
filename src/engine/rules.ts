@@ -24,8 +24,12 @@ export interface Ruleset {
   spyDraw: number;
   /** Who opens rounds 2 and 3: "coin" (as written), "loser" of the last round, or "alternate". */
   opener: "coin" | "loser" | "alternate";
-  /** Generals and their once-per-match Commands. */
+  /** Generals and their Commands. */
   commands: boolean;
+  /** A spent Command returns after its general sends this many more cards from hand (0 = once a match). */
+  commandRecharge?: number;
+  /** How many times a spent Command may come back in one match (unset = without end). */
+  commandRecharges?: number;
   maxRounds: number;
   /** Oros may instead "hire a mercenary": deploy the top card of the Draw Pile. */
   orosHire: boolean;
@@ -65,6 +69,8 @@ export const WAR: Ruleset = {
   spyDraw: 2,
   opener: "loser",
   commands: true,
+  commandRecharge: 7,
+  commandRecharges: 1,
   maxRounds: 3,
   orosHire: true,
   copasBonus: 0,

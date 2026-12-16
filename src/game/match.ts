@@ -109,9 +109,24 @@ export class LocalMatch implements MatchClient {
   private cached: Snapshot | null = null;
   private rnd = makeRng(Math.floor(Math.random() * 1e9));
   net: HostNet | null = null;
+  /** Called after every change of state (the battle is saved here). */
+  onChange: ((m: LocalMatch) => void) | null = null;
 
-  constructor(meta: MatchMeta) {
+  constructor(meta: MatchMeta, resume?: { state: GameState; me: number }) {
     this.meta = meta;
+    if (resume) {
+      // Pick the battle up where it was left.
+      this.s = resume.state;
+      const locals = this.localSeats();
+      this.me = locals.includes(resume.me) ? resume.me : (locals[0] ?? 0);
+      // At a shared table, hand the device over again before any hand is shown.
+      const d = this.s.pending;
+      if (locals.length > 1 && d && locals.includes(d.seat)) {
+        this.me = d.seat;
+        this.curtain = this.meta.seats[d.seat].name;
+      }
+      return;
+    }
     const rules = rulesOf(meta);
     this.s = newGame({
       rules,
@@ -202,6 +217,11 @@ export class LocalMatch implements MatchClient {
     this.thinking = d && this.meta.seats[d.seat].ctl.kind !== "local" ? d.seat : null;
     if (this.net) for (let i = 0; i < this.meta.seats.length; i++) if (this.meta.seats[i].ctl.kind === "remote") this.net.push(i, viewFor(this.s, i));
     this.emit();
+    try {
+      this.onChange?.(this);
+    } catch (e) {
+      console.warn("could not save the battle", e);
+    }
     if (d && this.meta.seats[d.seat].ctl.kind === "ai" && this.s.phase !== "over") this.scheduleAi(d.seat);
   }
 

@@ -14,6 +14,7 @@ import { ZoomProvider } from "./zoom";
 import { useCardSet } from "./art/sets";
 import { audio } from "./audio";
 import { CardView } from "./CardView";
+import { rememberRect } from "./fly";
 
 export interface Outcome {
   result: "win" | "loss" | "draw";
@@ -25,17 +26,31 @@ export interface Outcome {
 
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 
-export function Battle({ client, hints, onEnd }: { client: MatchClient; hints: boolean; onEnd: (o: Outcome) => void }) {
-  const snap = useSyncExternalStore(client.subscribe.bind(client), () => client.snap());
+/** What the battle screen tallies towards medals; saved with the battle. */
+export interface BattleStats {
+  spies: number;
+  jokerRounds: number[];
+  jokerRoundWin: boolean;
+  kingslayer: boolean;
+  blessed10: boolean;
+  r1plays: number;
+  roundsWon: number;
+}
+
+type StatsProps = { resumeStats?: BattleStats | null; onStats?: (s: BattleStats) => void };
+
+export function Battle({ client, hints, onEnd, resumeStats, onStats }: { client: MatchClient; hints: boolean; onEnd: (o: Outcome) => void } & StatsProps) {
+  const sub = useMemo(() => client.subscribe.bind(client), [client]);
+  const snap = useSyncExternalStore(sub, () => client.snap());
   const rules = rulesOf(snap.meta);
   return (
     <ZoomProvider rules={rules}>
-      <Table client={client} snap={snap} hints={hints} onEnd={onEnd} />
+      <Table client={client} snap={snap} hints={hints} onEnd={onEnd} resumeStats={resumeStats} onStats={onStats} />
     </ZoomProvider>
   );
 }
 
-function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: ReturnType<MatchClient["snap"]>; hints: boolean; onEnd: (o: Outcome) => void }) {
+function Table({ client, snap, hints, onEnd, resumeStats, onStats }: { client: MatchClient; snap: ReturnType<MatchClient["snap"]>; hints: boolean; onEnd: (o: Outcome) => void } & StatsProps) {
   const { view, me, meta } = snap;
   const rules = view.rules;
   const myTeam = view.seats[me].team;
@@ -61,6 +76,9 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
   const act = useCallback(
     (a: Action) => {
       audio.play("click");
+      // Cards leaving the hand fly to the field from where they stand now.
+      const out = a.type === "play" ? [a.id] : a.type === "conscript" ? a.ids : [];
+      for (const id of out) rememberRect(id, document.querySelector(`.hand-slot [data-cid="${CSS.escape(id)}"]`));
       client.act(a);
     },
     [client],
@@ -88,7 +106,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
 
   // ── events → sound / toasts / banners / barks ──────────────────────────
   const lastN = useRef<number>(-1);
-  const stats = useRef({ spies: 0, jokerRounds: new Set<number>(), jokerRoundWin: false, kingslayer: false, blessed10: false, r1plays: 0, roundsWon: 0 });
+  const stats = useRef({ spies: 0, jokerRoundWin: false, kingslayer: false, blessed10: false, r1plays: 0, roundsWon: 0, ...resumeStats, jokerRounds: new Set<number>(resumeStats?.jokerRounds ?? []) });
   const ended = useRef(false);
   const bark = useCallback(
     (seat: number, kind: "intro" | "roundWin" | "roundLose" | "win" | "lose" | "pass") => {
@@ -147,6 +165,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
           push(e.text, "bad");
           break;
         case "command":
+        case "recharge":
           push(e.text, theirs ? "bad" : "gold");
           break;
         case "decree":
@@ -187,6 +206,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
     });
     // blessed medal check
     for (const p of view.seats) if (p.team === myTeam) for (const f of p.field) if (f.blessed && powerOf(f, rules) >= 10) stats.current.blessed10 = true;
+    onStats?.({ ...stats.current, jokerRounds: [...stats.current.jokerRounds] });
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // match over → report after the banner
@@ -243,8 +263,9 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
     if (handMode === "play") act({ type: "play", id });
     else onSelect(id);
   };
-  const targets: Target[] = mine && (mine.kind === "protect" || mine.kind === "stun" || mine.kind === "banish") ? mine.targets : [];
-  const onTarget = (t: Target) => act({ type: "target", target: t });
+  // Steady props, so the field rows need not draw themselves again on every touch of the hand.
+  const targets: Target[] = useMemo(() => (mine && (mine.kind === "protect" || mine.kind === "stun" || mine.kind === "banish") ? mine.targets : []), [mine]);
+  const onTarget = useCallback((t: Target) => act({ type: "target", target: t }), [act]);
 
   // keyboard: Enter deploys, Esc clears
   useEffect(() => {
@@ -269,7 +290,7 @@ function Table({ client, snap, hints, onEnd }: { client: MatchClient; snap: Retu
   // The herald: the last few things done upon the field, so that a quick
   // run of moves by other generals can still be followed.
   const herald = useMemo(() => {
-    const SHOWN = new Set(["play", "spy", "hire", "stun", "protect", "banish", "pass", "autopass", "command", "recover", "decree", "conscript", "joker"]);
+    const SHOWN = new Set(["play", "spy", "hire", "stun", "protect", "banish", "pass", "autopass", "command", "recharge", "recover", "decree", "conscript", "joker"]);
     return view.log.filter((e) => SHOWN.has(e.type) && (e.priv === undefined || e.priv === me) && e.round === view.round).slice(-3);
   }, [view.log, view.round, me]);
   const hint = hints && mine?.kind === "turn" ? coachHint(view, me) : null;

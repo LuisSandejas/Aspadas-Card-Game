@@ -39,7 +39,7 @@ Suit strength was also uneven. Oros (forced extra deployment) lost games for its
 | Draw 1 card at the start of rounds 2 and 3 | stalemates 9% → 2% |
 | Muster: swap up to 2 cards before round 1 | softens bad deals; luck −1–2 points |
 | Loser of a round opens the next | comeback lever; the 3-round share rises |
-| **Generals' Commands**, once per match | adds a planning layer and identity for each general |
+| **Generals' Commands**, coming back once after 7 more cards from hand | adds a planning layer and identity for each general, and a reason to keep fighting |
 | Oros may **hire** the top card of the Draw Pile instead of spending from hand | Oros holder rate 43 → ~52 |
 | Copas **Blesses**: protected *and* doubled | makes Copas a real tempo play and counter to Bastos |
 | Bastos can stun Royals | a counter to the Officer and Commander |
@@ -63,6 +63,20 @@ Suit strength was also uneven. Oros (forced extra deployment) lost games for its
 Kidlat and Sombra once shared Rain of Arrows with Garza, so half the generals played alike. Each now has a Command of their own. Fell the Molave was first "draw 1, cut down 1" (43%), then "draw 1, cut down 2" (43%), and only "draw 2, cut down 1" brought it level: in this game a card in hand is worth more than a blow struck. The AI now also holds the Commands that only bend the present battle (Rain of Arrows, Fell the Molave, the Seal) for the deciding rounds instead of firing them in round 1.
 
 Siege was buffed twice: it now draws a card and stuns up to 3, including Royals. Its remaining shortfall is mostly an AI artefact, because the heuristic fires it early instead of holding it for a stacked enemy board. Human players who time it well should find it strong. A general with a Command beats one without about 73% of the time (The Archives, tested), so in War Council every general carries one.
+
+### Command recharge (`npx tsx sim/recharge.ts 3000 0,7` and `… 800 0,7 4` for 2v2)
+
+A spent Command now comes back once its general has sent 7 more cards from hand into the field (cards played on a turn or through Oros; hires and Joker conscripts do not count). The count carries across rounds. Each Command may come back **once**, so a general gives it at most twice a match. The same rule holds in 2v2: every general counts their own cards.
+
+| rule (2 players, n = 3,000 per Command) | spread of Command win rates | Commands per general |
+|---|---|---|
+| once a match (as it was) | 45.9% to 56.8% | 1.00 |
+| recharge 7, without end | 28.3% to 74.5% | 2.3 to 3.4 |
+| recharge 14, without end | 33.4% to 64.9% | 1.3 to 1.9 |
+| recharge 7, once | 39.8% to 58.9% | 2.00 |
+| **recharge 7, once, and Rain of Arrows draws 2 when it has at most one target** | **43.6% to 55.3%** | 2.00 |
+
+Without a cap the Commands that draw cards (The Old Scrolls, Fell the Molave) became engines and won three games in four; raising the number did not help, because what matters is how many extra Commands a match holds, not when they come. Capping it at one return keeps the old balance and still pays a general for spending cards. Rain of Arrows lost the most from a second use (it often fires into an empty field), so it now draws an extra card when at most one enemy card stands open to it. Final numbers with recharge, 2 players: Tribute 45.5%, Sanctuary 43.6%, Old Scrolls 55.3%, Rain of Arrows 52.4%, Fell the Molave 54.9%, Seal 48.3%. In 2v2 (n = 800): 47.0 / 43.1 / 53.3 / 48.9 / 60.1 / 49.9; Fell the Molave runs a little strong there, as it already did with one use (56.4%). The AI holds a Command less tightly while it can still come back.
 
 ### The Espiya dump
 

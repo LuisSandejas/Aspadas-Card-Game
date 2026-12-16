@@ -48,6 +48,7 @@ export interface MatchOut {
   plays: number;
   rounds: number;
   margin: number[];
+  commands: number;
 }
 
 export function playMatch(r: Ruleset, levels: Level[], seed: number, commands: (CommandId | null)[] = [null, null]): MatchOut {
@@ -55,31 +56,33 @@ export function playMatch(r: Ruleset, levels: Level[], seed: number, commands: (
   const s: GameState = newGame({ rules: r, players: levels.map((_, i) => ({ name: `P${i}`, command: commands[i] })), seed });
   const opener = s.opener;
   let hands: Card[][] | null = s.phase === "play" ? s.seats.map((p) => p.hand.slice()) : null;
-  let plays = 0;
+  let plays = 0, cmdUses = 0;
   while (s.phase !== "over") {
     const seat = s.pending!.seat;
     const a = chooseAction(viewFor(s, seat), seat, levels[seat], rnd);
     applyMut(s, seat, a);
     if (!hands && s.phase === "play") hands = s.seats.map((p) => p.hand.slice());
     if (a.type === "play") plays++;
+    if (a.type === "command") cmdUses++;
   }
-  return { winner: s.winner!, opener, hands: hands!, plays, rounds: s.results.length, margin: s.results.map((x) => Math.abs(x.power[0] - x.power[1])) };
+  return { winner: s.winner!, opener, hands: hands!, plays, rounds: s.results.length, margin: s.results.map((x) => Math.abs(x.power[0] - x.power[1])), commands: cmdUses };
 }
 
 const pct = (x: number) => (100 * x).toFixed(1).padStart(5) + "%";
 
 function series(r: Ruleset, a: Level, b: Level, n: number, cmds: (CommandId | null)[] = [null, null], seed0 = 1) {
-  let wa = 0, draws = 0;
+  let wa = 0, draws = 0, cmd = 0;
   for (let g = 0; g < n; g++) {
     // alternate seats to cancel seat bias
     const flip = g % 2 === 1;
     const lv: Level[] = flip ? [b, a] : [a, b];
     const cm = flip ? [cmds[1], cmds[0]] : cmds;
     const m = playMatch(r, lv, seed0 + g, cm);
+    cmd += m.commands;
     if (m.winner === "draw") draws++;
     else if ((m.winner === 0) !== flip) wa++;
   }
-  return { a: wa / n, draw: draws / n };
+  return { a: wa / n, draw: draws / n, cmd: cmd / n };
 }
 
 console.log(`\n══ ASPADAS balance — ruleset "${rules.name}" (${rules.id}) ══`);
@@ -139,22 +142,25 @@ if (report === "all" || report === "cards") {
 }
 
 if (rules.commands && (report === "all" || report === "generals")) {
-  const ids: CommandId[] = ["tribute", "sanctuary", "archives", "siege"];
+  const ids: CommandId[] = ["tribute", "sanctuary", "archives", "siege", "felling", "seal"];
   const n = Math.max(200, Math.floor(GAMES / 6));
   console.log(`\n▸ Generals (Veteran mirror, row vs column, n=${n} each)`);
   console.log("              " + ids.map((x) => x.padStart(10)).join(""));
   const totals: Record<string, number[]> = {};
+  let cmdSum = 0, cmdN = 0;
   for (const a of ids) {
     let line = a.padEnd(14);
     for (const b of ids) {
       if (a === b) { line += "         —"; continue; }
       const r = series(rules, "veteran", "veteran", n, [a, b], 5000);
       (totals[a] ??= []).push(r.a);
+      cmdSum += r.cmd; cmdN++;
       line += pct(r.a).padStart(10);
     }
     console.log(line);
   }
   for (const a of ids) console.log(`  ${a.padEnd(10)} avg ${pct(totals[a].reduce((x, y) => x + y, 0) / totals[a].length)}`);
+  console.log(`  Commands given per match (both sides): ${(cmdSum / cmdN).toFixed(2)}`);
   const none = series(rules, "veteran", "veteran", n, ["archives", null], 7000);
   console.log(`  (archives vs no general: ${pct(none.a)})`);
 }

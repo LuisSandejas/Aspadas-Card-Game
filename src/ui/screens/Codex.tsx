@@ -106,7 +106,7 @@ export function RulesText() {
       </p>
       <h3>Turns</h3>
       <p>
-        {r.opener === "loser" ? "A coin decides who leads the first round. Thereafter, whoever lost the round before leads the next." : "A coin decides who leads the first round, and thereafter the lead passes back and forth."} On your turn, send one card into the field, give the Command of your general (once in a match), or <b>pass</b>. Once you pass, you are done for the round, though a Joker may yet force cards from your hand.
+        {r.opener === "loser" ? "A coin decides who leads the first round. Thereafter, whoever lost the round before leads the next." : "A coin decides who leads the first round, and thereafter the lead passes back and forth."} On your turn, send one card into the field, give the Command of your general, or <b>pass</b>. Once you pass, you are done for the round, though a Joker may yet force cards from your hand.
       </p>
       <h3>Power</h3>
       <table className="power-table">
@@ -168,7 +168,13 @@ export function RulesText() {
       <p>
         A stunned card falls to 1 power and joins the lowest pile. A shielded card, turned upon its side, may be neither stunned nor struck down{r.copasBless ? ", and a blessed card has its power doubled besides" : ""}.
       </p>
-      <h3>Commands, once in a match</h3>
+      <h3>Commands</h3>
+      <p>
+        Every general carries one Command, given in place of a turn.
+        {r.commandRecharge
+          ? ` Once given, it is spent, but it comes back after you send ${r.commandRecharge} more cards into the field from your hand${r.commandRecharges === 1 ? ", and so a Command may be given twice in a match" : r.commandRecharges ? `, as many as ${r.commandRecharges} times a match` : ", again and again"}. The count carries over from round to round, and at a table of four each general counts their own. Cards hired from the Draw Pile or forced out by a Joker do not count.`
+          : " It may be given once in a match."}
+      </p>
       <ul className="suit-list">
         {(Object.keys(COMMANDS) as CommandId[]).map((id) => (
           <li key={id}>

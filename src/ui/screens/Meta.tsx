@@ -46,7 +46,7 @@ const PAGES: { title: string; body: string; cards: string[]; extra?: Record<stri
   },
   {
     title: "Commands",
-    body: "Every general carries one Command, to be given once in a match in place of a turn. Win the battles of the tale to earn new ones. Now go forth. Kapitan Garza awaits you at the old watchtower by the sea.",
+    body: "Every general carries one Command, given in place of a turn. Once spent, it comes back after you send 7 more cards from your hand into the field, so fight on and you may give it a second time. Win the battles of the tale to earn new ones. Now go forth. Kapitan Garza awaits you at the old watchtower by the sea.",
     cards: [],
   },
 ];

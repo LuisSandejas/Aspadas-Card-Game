@@ -5,7 +5,7 @@ import { PLAYER_PORTRAITS } from "../../data/story";
 import { type Profile, rankOf, today } from "../../data/progress";
 import { audio } from "../audio";
 
-export type Dest = "campaign" | "skirmish" | "daily" | "friends" | "codex" | "settings" | "howto";
+export type Dest = "campaign" | "skirmish" | "daily" | "friends" | "codex" | "settings" | "howto" | "resume";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -30,12 +30,13 @@ function Motes() {
   );
 }
 
-export function Title({ profile, go }: { profile: Profile; go: (d: Dest) => void }) {
+export function Title({ profile, go, resume }: { profile: Profile; go: (d: Dest) => void; resume?: string | null }) {
   const rank = rankOf(profile.xp);
   const dailyDone = profile.daily.date === today() && profile.daily.won;
   const begun = profile.campaign.length > 0;
   const items: { d: Dest; label: string; sub: string; lead?: boolean }[] = [
-    { d: "campaign", label: begun ? "Continue the Tale" : "Begin the Tale", sub: begun ? `Chapter ${Math.min(6, profile.campaign.length + 1)} of six awaits you` : "Six chapters, six generals, one throne", lead: true },
+    ...(resume ? [{ d: "resume" as Dest, label: "Resume the Battle", sub: resume, lead: true }] : []),
+    { d: "campaign", label: begun ? "Continue the Tale" : "Begin the Tale", sub: begun ? `Chapter ${Math.min(6, profile.campaign.length + 1)} of six awaits you` : "Six chapters, six generals, one throne", lead: !resume },
     { d: "skirmish", label: "Skirmish", sub: "Face any general of the isles" },
     { d: "daily", label: "Siege of the Day", sub: dailyDone ? `Won this day · ${profile.daily.streak} in a row` : `A fresh trial each dawn${profile.daily.streak ? ` · ${profile.daily.streak} in a row` : ""}` },
     { d: "friends", label: "Play with Companions", sub: "At one table, or from afar" },

@@ -22,7 +22,7 @@ Progress (rank, XP, medals, unlocked Commands, daily streak) is saved in the bro
 
 ## Rules (short version)
 
-- Each general holds 10 cards. On your turn, **deploy** one card, use your general's once-per-match **Command**, or **pass**. Passing is permanent for the round.
+- Each general holds 10 cards. On your turn, **deploy** one card, use your general's **Command**, or **pass**. A spent Command comes back once you have sent 7 more cards from hand (once a match). Passing is permanent for the round.
 - When everyone has passed, the side with the most power wins the round. **A tie is a loss for both.** Win two rounds to win the match.
 - Numbered cards trigger their suit: Oros deploys another card or hires one from the Draw Pile; Copas blesses (protects and doubles); Libros studies the Draw Pile; Bastos stuns an enemy card to 1 power.
 - Jack = Babaylan (raise a card from your discard), Queen = Dayang (strike down an enemy card), King = Datu (call forth any suit), Ace = Espiya (goes to the enemy's side; you draw 2; only one per general each round), Joker = Sunog (everyone must commit cards with no abilities).

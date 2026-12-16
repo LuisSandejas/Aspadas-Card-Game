@@ -55,6 +55,8 @@ export function sfxFor(e: GameEvent, myTeam: number, v: GameState): Sfx | null {
       return "place";
     case "command":
       return "horn";
+    case "recharge":
+      return "fanfare";
     case "roundEnd":
       return e.winner === null || e.winner === undefined ? "roundLose" : e.winner === myTeam ? "roundWin" : "roundLose";
     case "matchEnd":

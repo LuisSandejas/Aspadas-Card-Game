@@ -8,6 +8,7 @@ import { decodeView, encodeView } from "./wire";
 import { cryptoOk, deriveKey, makeKeys, open, seal, type KeyPair } from "./crypto";
 import type { NetMsg, Transport } from "./transport";
 import { LocalMatch, RemoteMatch, type MatchMeta, type SeatInfo } from "../game/match";
+import type { GameState } from "../engine/game";
 import type { PortraitSpec } from "../data/story";
 import type { Level } from "../ai/ai";
 
@@ -18,6 +19,16 @@ export interface LobbySeat {
   command: CommandId | null;
   level?: Level;
   peer?: string;
+  /** A companion's public key and seat token (kept by the host only), so they may rejoin. */
+  pub?: JsonWebKey;
+  token?: string;
+}
+
+/** What the host keeps of its table, so a refresh of the host's page can carry on. */
+export interface HostSave {
+  code: string;
+  rulesId: string;
+  seats: LobbySeat[];
 }
 
 export interface LobbyState {
@@ -46,7 +57,7 @@ export class HostLobby {
       ),
     };
     this.off = t.onMessage((m) => this.onMsg(m));
-    if (cryptoOk()) makeKeys().then((k) => (this.keys = k));
+    if (cryptoOk()) makeKeys().then((k) => (this.keys ??= k));
     this.beat = window.setInterval(() => {
       if (this.state.started) this.match?.pushAll();
       else this.broadcast();
@@ -63,7 +74,7 @@ export class HostLobby {
   }
 
   broadcast() {
-    this.t.send({ t: "lobby", lobby: { ...this.state, seats: this.state.seats.map((s) => ({ ...s, peer: s.peer })) } });
+    this.t.send({ t: "lobby", lobby: { ...this.state, seats: this.state.seats.map(({ token: _t, pub: _p, ...s }) => s) } });
   }
 
   setSeat(i: number, s: Partial<LobbySeat>) {
@@ -76,10 +87,43 @@ export class HostLobby {
     this.changed();
   }
 
+  /** The table as it stands, for the host's saved battle. */
+  saveInfo(): HostSave {
+    return { code: this.state.code, rulesId: this.state.rulesId, seats: this.state.seats.map((x) => ({ ...x })) };
+  }
+
+  /** Called whenever a companion rejoins, so the saved seats follow. */
+  onSeatsChanged: (() => void) | null = null;
+
   private async onMsg(m: NetMsg) {
+    if (m.t === "hello" && this.state.started) {
+      // A companion who refreshed their page asks for their seat again.
+      const from = m.from!;
+      const idx = typeof m.token === "string" ? this.state.seats.findIndex((x) => x.kind === "friend" && x.token === m.token) : -1;
+      if (idx < 0) {
+        this.t.send({ t: "full", to: from });
+        return;
+      }
+      const seat = this.state.seats[idx];
+      if (m.pub && this.keys) {
+        try {
+          this.peerKeys.set(from, await deriveKey(this.keys, m.pub as JsonWebKey));
+        } catch {
+          this.peerKeys.delete(from);
+        }
+      } else this.peerKeys.delete(from);
+      if (seat.peer && seat.peer !== from) this.peerKeys.delete(seat.peer);
+      this.state.seats[idx] = { ...seat, peer: from, pub: (m.pub as JsonWebKey) ?? undefined };
+      const ctl = this.match?.meta.seats[idx]?.ctl;
+      if (ctl && ctl.kind === "remote") ctl.peer = from;
+      this.onSeatsChanged?.();
+      this.t.send({ t: "welcome", to: from, seat: idx, pub: this.keys?.pub ?? null });
+      this.match?.pushAll();
+      return;
+    }
     if (m.t === "hello" && !this.state.started) {
       const from = m.from!;
-      let idx = this.state.seats.findIndex((s) => s.peer === from);
+      let idx = this.state.seats.findIndex((s) => s.peer === from || (typeof m.token === "string" && s.kind === "friend" && s.token === m.token));
       if (idx < 0) idx = this.state.seats.findIndex((s) => s.kind === "open");
       if (idx < 0) {
         this.t.send({ t: "full", to: from });
@@ -92,14 +136,22 @@ export class HostLobby {
           /* fall back to plaintext */
         }
       }
-      this.state.seats[idx] = { kind: "friend", name: String(m.name ?? "Friend").slice(0, 24), portrait: m.portrait as PortraitSpec, command: (m.command as CommandId) ?? null, peer: from };
+      this.state.seats[idx] = {
+        kind: "friend",
+        name: String(m.name ?? "Friend").slice(0, 24),
+        portrait: m.portrait as PortraitSpec,
+        command: (m.command as CommandId) ?? null,
+        peer: from,
+        pub: (m.pub as JsonWebKey) ?? undefined,
+        token: typeof m.token === "string" ? m.token.slice(0, 64) : undefined,
+      };
       this.t.send({ t: "welcome", to: from, seat: idx, pub: this.keys?.pub ?? null });
       this.changed();
     } else if (m.t === "act" && this.match) {
       const seat = this.state.seats.findIndex((s) => s.peer === m.from);
       if (seat >= 0) this.match.remoteAct(seat, m.action as Action);
     } else if (m.t === "resync" && this.match) {
-      this.match.pushAll();
+      if (this.state.seats.some((x) => x.peer === m.from)) this.match.pushAll();
     } else if (m.t === "bye") {
       const i = this.state.seats.findIndex((s) => s.peer === m.from);
       if (i >= 0 && !this.state.started) this.setSeat(i, { kind: "open", name: "Open seat", peer: undefined, command: null });
@@ -115,9 +167,17 @@ export class HostLobby {
     }));
     const meta: MatchMeta = { mode: "online", rulesId: this.state.rulesId, seats };
     const match = new LocalMatch(meta);
+    this.attach(match);
+    match.start();
+    this.changed();
+    return match;
+  }
+
+  private attach(match: LocalMatch) {
+    const meta = match.meta;
     this.match = match;
     this.state.started = true;
-    const publicMeta = { ...meta, seats: seats.map((s) => ({ ...s, ctl: { kind: "remote", peer: "" } })) };
+    const publicMeta = { ...meta, seats: meta.seats.map((s) => ({ ...s, ctl: { kind: "remote", peer: "" } })) };
     match.net = {
       label: this.t.kind,
       push: async (seat, view) => {
@@ -128,9 +188,31 @@ export class HostLobby {
         this.t.send({ t: "state", to: peer, enc: !!key, data, meta: publicMeta, seat });
       },
     };
+  }
+
+  /**
+   * Carry on a battle this page hosted before it was reloaded. The companions'
+   * pages are still open; they are told the host's new key and sent the state.
+   */
+  static async resume(t: Transport, save: HostSave, meta: MatchMeta, state: GameState, me: number): Promise<HostLobby> {
+    const host = save.seats.find((x) => x.kind === "host")!;
+    const lobby = new HostLobby(t, save.code, { name: host.name, portrait: host.portrait!, command: host.command }, save.rulesId, save.seats.length as 2 | 4);
+    lobby.state.seats = save.seats.map((x) => ({ ...x }));
+    if (cryptoOk()) {
+      lobby.keys = await makeKeys();
+      for (const x of lobby.state.seats)
+        if (x.kind === "friend" && x.peer && x.pub)
+          try {
+            lobby.peerKeys.set(x.peer, await deriveKey(lobby.keys, x.pub));
+          } catch {
+            /* that companion falls back to plain text until they rejoin */
+          }
+    }
+    const match = new LocalMatch(meta, { state, me });
+    lobby.attach(match);
+    for (const x of lobby.state.seats) if (x.kind === "friend" && x.peer) lobby.t.send({ t: "rekey", to: x.peer, pub: lobby.keys?.pub ?? null });
     match.start();
-    this.changed();
-    return match;
+    return lobby;
   }
 
   dispose() {
@@ -153,10 +235,19 @@ export class GuestLobby {
   private off: () => void;
   private hello: number;
 
-  constructor(public t: Transport, me: { name: string; portrait: PortraitSpec; command: CommandId | null }) {
+  /** Proof of this guest's seat, should the page be reloaded mid battle. */
+  token: string;
+  /** Called once the host has given this guest a seat. */
+  onSeated: ((seat: number) => void) | null = null;
+
+  private lastAsk = 0;
+
+  constructor(public t: Transport, private me: { name: string; portrait: PortraitSpec; command: CommandId | null }, rejoin?: { token: string }) {
     this.off = t.onMessage((m) => this.onMsg(m));
+    this.token = rejoin?.token ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+    if (rejoin) this.status = "Finding your seat again";
     const say = () => {
-      if (this.seat < 0) this.t.send({ t: "hello", name: me.name, portrait: me.portrait, command: me.command, pub: this.keys?.pub ?? null });
+      if (this.seat < 0) this.t.send({ t: "hello", name: me.name, portrait: me.portrait, command: me.command, pub: this.keys?.pub ?? null, token: this.token });
     };
     (cryptoOk() ? makeKeys().then((k) => (this.keys = k)) : Promise.resolve()).finally(say);
     this.hello = window.setInterval(say, 2000);
@@ -181,7 +272,19 @@ export class GuestLobby {
         }
       }
       this.status = "You are seated. The host shall soon begin.";
+      this.onSeated?.(this.seat);
       this.changed();
+      if (this.match) this.t.send({ t: "resync" });
+    } else if (m.t === "rekey") {
+      // The host reloaded its page and made a new key.
+      if (m.pub && this.keys) {
+        try {
+          this.key = await deriveKey(this.keys, m.pub as JsonWebKey);
+        } catch {
+          this.key = null;
+        }
+      } else this.key = null;
+      this.t.send({ t: "resync" });
     } else if (m.t === "full") {
       this.status = "That table is full.";
       this.changed();
@@ -191,10 +294,16 @@ export class GuestLobby {
     } else if (m.t === "state") {
       let raw = m.data as string;
       if (m.enc) {
-        if (!this.key) return;
         try {
+          if (!this.key) throw new Error("no key");
           raw = await open(this.key, raw);
         } catch {
+          // Our keys no longer match (the host reloaded and we missed its new
+          // key): ask for the seat again, which agrees a fresh key.
+          if (Date.now() - this.lastAsk > 4000) {
+            this.lastAsk = Date.now();
+            this.t.send({ t: "hello", name: this.me.name, portrait: this.me.portrait, command: this.me.command, pub: this.keys?.pub ?? null, token: this.token });
+          }
           return;
         }
       }

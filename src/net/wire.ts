@@ -22,7 +22,7 @@ function unpackField(s: string): FieldCard[] {
 export function encodeView(v: GameState, me: number): string {
   const o = {
     r: v.rules.id,
-    s: v.seats.map((p) => [p.name, p.command, p.commandUsed ? 1 : 0, p.seat === me ? ids(p.hand) : p.hand.length, packField(p.field), p.passed ? 1 : 0]),
+    s: v.seats.map((p) => [p.name, p.command, p.commandUsed ? 1 : 0, p.seat === me ? ids(p.hand) : p.hand.length, packField(p.field), p.passed ? 1 : 0, p.cmdCharge ?? 0, p.spies ?? 0, p.cmdUses ?? 0]),
     t: v.teams.map((t) => [t.wins, ids(t.discard)]),
     d: v.draw.length,
     g: [v.round, v.phase, v.turn, v.opener, v.firstTeam, v.winner, v.n],
@@ -46,6 +46,9 @@ export function decodeView(raw: string, rules?: Ruleset): GameState {
     hand: typeof x[3] === "number" ? hidden(x[3], `h${i}.`) : unids(x[3]),
     field: unpackField(x[4]),
     passed: !!x[5],
+    cmdCharge: x[6] ?? 0,
+    spies: x[7] ?? 0,
+    cmdUses: x[8] ?? 0,
   }));
   return {
     rules: r,

@@ -10,7 +10,7 @@ import { type Card, type Suit, createDeck, isNumbered, kindOf } from "../engine/
 import { basePower } from "../engine/rules";
 import {
   type Action, type GameState, type Target, HIDDEN, applyMut, canCommand, cloneState,
-  canDeploy, enemyTeam, findField, legalActions, powerOf, teamPower, teamSeats,
+  canDeploy, enemyTeam, rechargeOf, findField, legalActions, powerOf, teamPower, teamSeats,
 } from "../engine/game";
 
 export type Level = "recruit" | "veteran" | "warlord";
@@ -185,7 +185,7 @@ export interface Params {
   chaseSlack: number;  // when opponent passed: accept ending ≥ this many cards behind
   minPlay: number;     // don't play a card scoring below this in a non-decisive round
   mustPassLead: number;// must-win but not final: pass when ahead by ≥ this and card adv ≤ 0
-  cmdReserve: number;  // reluctance to spend the once-per-match Command early
+  cmdReserve: number;  // reluctance to spend the Command early
 }
 
 export const DEFAULT_PARAMS: Params = {
@@ -223,7 +223,15 @@ function candidates(ctx: Ctx, includeCommand: boolean): Candidate[] {
     // Commands that only bend the present battle are worth far more in the deciding round.
     const tempo = p.command === "siege" || p.command === "felling" || p.command === "seal";
     const K = +(globalThis as any).process?.env?.CMD_K || TEMPO_HOLD;
-    const reserve = ph === "final" ? 0 : (ph === "must" ? P.cmdReserve / 2 : P.cmdReserve) + (tempo ? v.imm * (ph === "must" ? K / 2 : K) : 0);
+    let reserve = ph === "final" ? 0 : (ph === "must" ? P.cmdReserve / 2 : P.cmdReserve) + (tempo ? v.imm * (ph === "must" ? K / 2 : K) : 0);
+    // A Command that comes back after enough cards is cheaper to spend: the
+    // more cards still to play, the likelier it returns before the end.
+    const need = rechargeOf(s.rules);
+    // (Giving it now must leave it able to return.)
+    if (need > 0 && reserve > 0 && (p.cmdUses ?? 0) < (s.rules.commandRecharges ?? Infinity)) {
+      const back = Math.min(1, p.hand.length / need);
+      reserve *= 1 - 0.6 * back;
+    }
     out.push({ a: { type: "command" }, score: v.imm + v.cards * cardW - reserve, imm: v.imm, cards: v.cards });
   }
   return out.sort((a, b) => b.score - a.score);

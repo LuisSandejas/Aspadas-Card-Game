@@ -1,12 +1,13 @@
 // Pieces of the battle table: seat banners, field rows, hands, power seals.
 import { AnimatePresence, motion } from "framer-motion";
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Card, isNumbered, kindOf, tierOf } from "../engine/cards";
 import type { FieldCard, GameState, Target } from "../engine/game";
-import { powerOf, seatPower } from "../engine/game";
+import { canRecharge, powerOf, rechargeOf, seatPower } from "../engine/game";
 import type { Ruleset } from "../engine/rules";
 import { COMMANDS } from "../engine/generals";
 import { CardView } from "./CardView";
+import { EASE, rememberRect } from "./fly";
 import { Portrait } from "./art/Portrait";
 import { SuitEmblem } from "./art/Emblems";
 import { tierTitle, useCardSet } from "./art/sets";
@@ -29,6 +30,23 @@ export const SeatBanner = memo(function SeatBanner(props: {
   const p = view.seats[seat];
   const team = view.teams[p.team];
   const cmd = p.command ? COMMANDS[p.command] : null;
+  // A spent Command that may yet come back shows how near it is.
+  const need = rechargeOf(view.rules);
+  const charging = !!cmd && p.commandUsed && need > 0 && canRecharge(view, seat);
+  const charge = Math.min(need, p.cmdCharge ?? 0);
+  const spent = !!cmd && p.commandUsed && !charging;
+  // The moment it returns, make it ring.
+  const wasUsed = useRef(p.commandUsed);
+  const [back, setBack] = useState(false);
+  useEffect(() => {
+    if (wasUsed.current && !p.commandUsed) {
+      setBack(true);
+      const t = window.setTimeout(() => setBack(false), 1800);
+      wasUsed.current = p.commandUsed;
+      return () => clearTimeout(t);
+    }
+    wasUsed.current = p.commandUsed;
+  }, [p.commandUsed]);
   return (
     <div className={`seat-banner ${props.side} ${props.active ? "active" : ""} ${p.passed ? "passed" : ""}`}>
       <div className="sb-portrait">
@@ -61,13 +79,24 @@ export const SeatBanner = memo(function SeatBanner(props: {
       </div>
       {cmd && (
         <button
-          className={`sb-command ${p.commandUsed ? "used" : ""} ${props.canCommand ? "ready" : ""}`}
+          className={`sb-command ${spent ? "used" : ""} ${charging ? "charging" : ""} ${back ? "recharged" : ""} ${props.canCommand ? "ready" : ""}`}
           disabled={!props.canCommand}
           onClick={props.onCommand}
-          title={`${cmd.name}: ${cmd.text}${p.commandUsed ? " (used)" : ""}`}
+          title={`${cmd.name}: ${cmd.text}${charging ? ` (spent: it returns after ${need - charge} more card${need - charge === 1 ? "" : "s"} from hand)` : spent ? " (spent for this match)" : ""}`}
         >
           <SuitEmblem suit={cmd.suit} size={26} />
           <span>{cmd.name}</span>
+          {charging && (
+            <em className="sb-charge" aria-label={`${charge} of ${need} cards towards the Command's return`}>
+              <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden>
+                <circle cx="10" cy="10" r="8" className="ring-bg" />
+                <circle cx="10" cy="10" r="8" className="ring-fg" style={{ strokeDasharray: `${(50.27 * charge) / need} 50.27` }} />
+              </svg>
+              <b>
+                {charge}/{need}
+              </b>
+            </em>
+          )}
         </button>
       )}
       <AnimatePresence>
@@ -169,6 +198,26 @@ export function seatTotal(view: GameState, seat: number) {
 }
 
 // ── My hand ─────────────────────────────────────────────────────────────────
+// The hand is plain DOM with CSS transitions: no layout animations, so a card
+// answers the pointer at once. Cards slide aside with a small FLIP when the
+// hand changes, and a card that leaves flies to the field through ./fly.
+type HandFns = {
+  onSelect: (id: string) => void;
+  onPlay: (id: string) => void;
+  onBlocked?: (id: string) => void;
+  onDrop?: (id: string) => void;
+};
+
+/** Pixels the pointer must travel before a press becomes a drag. */
+const DRAG_START = 10;
+
+// Anywhere on the field counts, so long as the card has left the hand.
+function overField(x: number, y: number) {
+  const hand = document.querySelector(".dock .hand")?.getBoundingClientRect();
+  if (hand && y > hand.top + 10) return false;
+  return document.elementsFromPoint(x, y).some((el) => el.closest(".battle .side, .battle .midline, .board .side, .board .midline"));
+}
+
 export const Hand = memo(function Hand(props: {
   cards: Card[];
   rules: Ruleset;
@@ -184,96 +233,201 @@ export const Hand = memo(function Hand(props: {
   onDrop?: (id: string) => void;
 }) {
   const n = props.cards.length;
-  const dragged = useRef(false);
-  const [held, setHeld] = useState<string | null>(null);
-  // Anywhere on the field counts, so long as the card has left the hand.
-  const onField = (x: number, y: number) => {
-    const hand = document.querySelector(".dock .hand")?.getBoundingClientRect();
-    if (hand && y > hand.top + 10) return false;
-    return document.elementsFromPoint(x, y).some((el) => el.closest(".battle .side, .battle .midline, .board .side, .board .midline"));
-  };
+  // Steady handlers, so that a slot draws itself again only when it changes.
+  const fns = useRef<HandFns>(props);
+  fns.current = props;
+  const stable = useRef<HandFns>({
+    onSelect: (id) => fns.current.onSelect(id),
+    onPlay: (id) => fns.current.onPlay(id),
+    onBlocked: (id) => fns.current.onBlocked?.(id),
+    onDrop: (id) => fns.current.onDrop?.(id),
+  }).current;
   const sorted = props.cards.slice().sort((a, b) => order(a) - order(b));
+  const key = sorted.map((c) => c.id).join(",");
+  const box = useRef<HTMLDivElement>(null);
+  const lefts = useRef(new Map<string, number>());
+  // FLIP: when a card comes or goes, the others glide to their new places.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const next = new Map<string, number>();
+    for (const slot of Array.from(el.children) as HTMLElement[]) {
+      const id = slot.dataset.id!;
+      const x = slot.offsetLeft;
+      next.set(id, x);
+      const was = lefts.current.get(id);
+      if (was !== undefined && Math.abs(was - x) > 1) slot.animate([{ translate: `${was - x}px 0px` }, { translate: "0px 0px" }], { duration: 320, easing: EASE });
+    }
+    lefts.current = next;
+  }, [key]);
+  const single = props.selected.length === 1;
   return (
-    <div className="hand" style={{ ["--n" as any]: n }}>
-      {/* No exit animation here: a played card flies to the field through its layoutId,
-          and an exiting slot left behind (after a drag) would sit over the hand and eat clicks. */}
-      <>
-        {sorted.map((c, i) => {
-          const mid = (n - 1) / 2;
-          const rot = n > 1 ? (i - mid) * Math.min(4, 28 / n) : 0;
-          const lift = Math.abs(i - mid) * Math.abs(i - mid) * Math.min(1.6, 14 / n);
-          const sel = props.selected.includes(c.id);
-          return (
-            <div
-              key={c.id}
-              className={`hand-slot ${sel ? "sel" : ""} ${held === c.id ? "held" : ""}`}
-              style={{ ["--rot" as any]: `${rot}deg`, ["--lift" as any]: `${lift}px`, zIndex: sel ? 50 : i }}
-              onPointerDownCapture={() => (dragged.current = false)}
-              onPointerMove={(e) => {
-                if (e.pointerType !== "mouse") return;
-                const r = e.currentTarget.getBoundingClientRect();
-                const x = (e.clientX - r.left) / r.width - 0.5;
-                const y = (e.clientY - r.top) / r.height - 0.5;
-                e.currentTarget.style.setProperty("--tx", `${(-y * 14).toFixed(1)}deg`);
-                e.currentTarget.style.setProperty("--ty", `${(x * 16).toFixed(1)}deg`);
-                e.currentTarget.style.setProperty("--gx", `${((x + 0.5) * 100).toFixed(0)}%`);
-                e.currentTarget.style.setProperty("--gy", `${((y + 0.5) * 100).toFixed(0)}%`);
-              }}
-              onPointerLeave={(e) => {
-                e.currentTarget.style.setProperty("--tx", "0deg");
-                e.currentTarget.style.setProperty("--ty", "0deg");
-              }}
-            >
-              <motion.div
-                className="drag-wrap"
-                drag={!!props.onDrop && props.selectable && !props.blocked?.has(c.id)}
-                dragSnapToOrigin
-                dragMomentum={false}
-                dragElastic={0.6}
-                whileDrag={{ scale: 1.03, rotate: -2 }}
-                onDragStart={() => {
-                  setHeld(c.id);
-                  document.body.classList.add("card-held");
-                }}
-                onDrag={(e) => {
-                  const pe = e as PointerEvent;
-                  document.body.classList.toggle("card-over-field", onField(pe.clientX, pe.clientY));
-                }}
-                onDragEnd={(e, info) => {
-                  const pe = e as PointerEvent;
-                  // A wobble while clicking is still a click; only a real drag swallows it.
-                  dragged.current = Math.hypot(info.offset.x, info.offset.y) > 14;
-                  const ok = onField(pe.clientX, pe.clientY);
-                  document.body.classList.remove("card-held", "card-over-field");
-                  setHeld(null);
-                  if (ok) props.onDrop?.(c.id);
-                  setTimeout(() => (dragged.current = false), 60);
-                }}
-              >
-                <CardView
-                  card={c}
-                  rules={props.rules}
-                  className="hand-card"
-                  selected={sel}
-                  dim={!props.selectable || !!props.blocked?.has(c.id)}
-                  onClick={
-                    props.selectable
-                      ? props.blocked?.has(c.id)
-                        ? () => props.onBlocked?.(c.id)
-                        : () => {
-                            if (dragged.current) return;
-                            if (sel && props.selected.length === 1) props.onPlay(c.id);
-                            else props.onSelect(c.id);
-                          }
-                      : undefined
-                  }
-                  enterFrom={props.newIds.has(c.id) ? "deck" : null}
-                />
-              </motion.div>
-            </div>
-          );
-        })}
-      </>
+    <div className="hand" ref={box} style={{ ["--n" as any]: n }}>
+      {sorted.map((c, i) => {
+        const mid = (n - 1) / 2;
+        const blocked = !!props.blocked?.has(c.id);
+        return (
+          <HandSlot
+            key={c.id}
+            card={c}
+            rules={props.rules}
+            rot={n > 1 ? (i - mid) * Math.min(4, 28 / n) : 0}
+            lift={Math.abs(i - mid) * Math.abs(i - mid) * Math.min(1.6, 14 / n)}
+            z={i}
+            sel={props.selected.includes(c.id)}
+            single={single}
+            selectable={props.selectable}
+            blocked={blocked}
+            canDrag={!!props.onDrop && props.selectable && !blocked}
+            isNew={props.newIds.has(c.id)}
+            fns={stable}
+          />
+        );
+      })}
+    </div>
+  );
+});
+
+const HandSlot = memo(function HandSlot(p: {
+  card: Card;
+  rules: Ruleset;
+  rot: number;
+  lift: number;
+  z: number;
+  sel: boolean;
+  single: boolean;
+  selectable: boolean;
+  blocked: boolean;
+  canDrag: boolean;
+  isNew: boolean;
+  fns: HandFns;
+}) {
+  const id = p.card.id;
+  const slot = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const rect = useRef<DOMRect | null>(null);
+  const press = useRef<{ x: number; y: number; pid: number } | null>(null);
+  const dragging = useRef(false);
+  const swallow = useRef(false);
+  const [held, setHeld] = useState(false);
+  const latest = useRef(p);
+  latest.current = p;
+
+  // Leaving the hand: remember where the card stood, so it may fly from there.
+  useLayoutEffect(() => () => rememberRect(id, wrap.current?.querySelector(".cardv") ?? wrap.current), [id]);
+
+  const tilt = (x: number, y: number) => {
+    const el = slot.current;
+    if (!el) return;
+    el.style.setProperty("--tx", `${(-y * 14).toFixed(1)}deg`);
+    el.style.setProperty("--ty", `${(x * 16).toFixed(1)}deg`);
+    el.style.setProperty("--gx", `${((x + 0.5) * 100).toFixed(0)}%`);
+    el.style.setProperty("--gy", `${((y + 0.5) * 100).toFixed(0)}%`);
+  };
+
+  const endDrag = (e: PointerEvent, cancel = false) => {
+    const w = wrap.current;
+    const wasDragging = dragging.current;
+    press.current = null;
+    dragging.current = false;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    if (!wasDragging || !w) return;
+    swallow.current = true;
+    window.setTimeout(() => (swallow.current = false), 80);
+    document.body.classList.remove("card-held", "card-over-field");
+    const ok = !cancel && overField(e.clientX, e.clientY) && latest.current.canDrag;
+    if (ok) {
+      // Stay where it was let go; the play takes it from here. Should the
+      // play not be taken after all, come home.
+      latest.current.fns.onDrop?.(id);
+      window.setTimeout(() => wrap.current && wrap.current.style.translate && home(), 400);
+      return;
+    }
+    home();
+  };
+  const home = () => {
+    const w = wrap.current;
+    if (!w) return;
+    const from = w.style.translate || "0px 0px";
+    w.style.translate = "";
+    setHeld(false);
+    w.animate([{ translate: from }, { translate: "0px 0px" }], { duration: 220, easing: EASE });
+  };
+  const onMove = (e: PointerEvent) => {
+    const pr = press.current;
+    const w = wrap.current;
+    if (!pr || !w || e.pointerId !== pr.pid) return;
+    const dx = e.clientX - pr.x;
+    const dy = e.clientY - pr.y;
+    if (!dragging.current) {
+      if (Math.hypot(dx, dy) < DRAG_START) return;
+      dragging.current = true;
+      setHeld(true);
+      document.body.classList.add("card-held");
+    }
+    e.preventDefault();
+    w.style.translate = `${dx}px ${dy}px`;
+    document.body.classList.toggle("card-over-field", overField(e.clientX, e.clientY));
+  };
+  const onUp = (e: PointerEvent) => endDrag(e);
+  const onCancel = (e: PointerEvent) => endDrag(e, true);
+
+  // If the slot goes while held (the card was played), tidy up after it.
+  useEffect(
+    () => () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      if (dragging.current) document.body.classList.remove("card-held", "card-over-field");
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const onClick = !p.selectable
+    ? undefined
+    : p.blocked
+      ? () => p.fns.onBlocked?.(id)
+      : () => {
+          if (swallow.current) return;
+          if (p.sel && p.single) p.fns.onPlay(id);
+          else p.fns.onSelect(id);
+        };
+
+  return (
+    <div
+      ref={slot}
+      data-id={id}
+      className={`hand-slot ${p.sel ? "sel" : ""} ${held ? "held" : ""}`}
+      style={{ ["--rot" as any]: `${p.rot}deg`, ["--lift" as any]: `${p.lift}px`, zIndex: p.sel ? 50 : p.z }}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") rect.current = e.currentTarget.getBoundingClientRect();
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "mouse" || dragging.current) return;
+        const r = (rect.current ??= e.currentTarget.getBoundingClientRect());
+        tilt((e.clientX - r.left) / r.width - 0.5, (e.clientY - r.top) / r.height - 0.5);
+      }}
+      onPointerLeave={() => {
+        rect.current = null;
+        tilt(0, 0);
+      }}
+    >
+      <div
+        ref={wrap}
+        className={`drag-wrap ${p.canDrag ? "can-drag" : ""}`}
+        onPointerDown={(e) => {
+          swallow.current = false;
+          if (!p.canDrag || (e.pointerType === "mouse" && e.button !== 0)) return;
+          press.current = { x: e.clientX, y: e.clientY, pid: e.pointerId };
+          window.addEventListener("pointermove", onMove, { passive: false });
+          window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", onCancel);
+        }}
+      >
+        <CardView card={p.card} rules={p.rules} className="hand-card" selected={p.sel} dim={!p.selectable || p.blocked} onClick={onClick} enterFrom={p.isNew ? "deck" : null} layout={false} />
+      </div>
     </div>
   );
 });

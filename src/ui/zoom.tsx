@@ -1,6 +1,6 @@
 // Card zoom (press and hold, or right click): a large card with its lore.
 import { AnimatePresence, motion } from "framer-motion";
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { type Card, cardName, SUIT_INFO, kindOf } from "../engine/cards";
 import type { Ruleset } from "../engine/rules";
 import { CardFace } from "./art/CardFace";
@@ -14,8 +14,10 @@ export function ZoomProvider({ rules, children }: { rules: Ruleset; children: Re
   const [z, setZ] = useState<{ c: Card; x: Extra } | null>(null);
   const set = useCardSet();
   const show = useCallback((c: Card, x: Extra = {}) => setZ({ c, x }), []);
+  // A steady value, or every card on the table would draw itself anew on each move.
+  const value = useMemo(() => ({ show }), [show]);
   return (
-    <Ctx.Provider value={{ show }}>
+    <Ctx.Provider value={value}>
       {children}
       <AnimatePresence>
         {z && (

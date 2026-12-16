@@ -1,6 +1,7 @@
-// Generals' once-per-match Commands (War Council ruleset). Using a Command is
-// your action for the turn. Story/characters for each general live in
-// src/data/story.ts — this file is pure mechanics.
+// Generals' Commands (War Council ruleset). Using a Command is your action for
+// the turn; a spent Command comes back once its general has sent 7 more cards
+// from hand (once a match, see commandRecharge in rules.ts). Story/characters
+// for each general live in src/data/story.ts — this file is pure mechanics.
 import type { Suit } from "./cards";
 
 export type CommandId = "tribute" | "sanctuary" | "archives" | "siege" | "felling" | "seal";
@@ -35,7 +36,7 @@ export const COMMANDS: Record<CommandId, CommandDef> = {
     id: "siege",
     suit: "B",
     name: "Rain of Arrows",
-    text: "Draw 1 card, then stun as many as 3 enemy cards, Numbered or Royal.",
+    text: "Draw 1 card (2 if no more than one enemy card can be stunned), then stun as many as 3 enemy cards, Numbered or Royal.",
   },
   felling: {
     id: "felling",

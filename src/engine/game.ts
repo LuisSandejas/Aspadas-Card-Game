@@ -29,7 +29,12 @@ export interface Seat {
   team: 0 | 1;
   name: string;
   command: CommandId | null;
+  /** The Command has been given and is not yet recharged. */
   commandUsed: boolean;
+  /** Cards sent from hand since the Command was last given (counts towards its recharge). */
+  cmdCharge?: number;
+  /** Times the Command has been given this match. */
+  cmdUses?: number;
   hand: Card[];
   field: FieldCard[];
   passed: boolean;
@@ -81,7 +86,7 @@ export type Action =
 export type EventType =
   | "deal" | "muster" | "roundStart" | "play" | "spy" | "draw" | "pass" | "autopass"
   | "protect" | "stun" | "banish" | "study" | "recover" | "decree" | "joker" | "conscript"
-  | "command" | "skip" | "hire" | "roundEnd" | "matchEnd";
+  | "command" | "recharge" | "skip" | "hire" | "roundEnd" | "matchEnd";
 
 export interface GameEvent {
   n: number;
@@ -207,6 +212,30 @@ export function teamPower(s: GameState, team: 0 | 1): number {
 
 export const teamSeats = (s: GameState, team: 0 | 1) => s.seats.filter((p) => p.team === team);
 export const enemyTeam = (t: 0 | 1) => (1 - t) as 0 | 1;
+
+/** Cards a general must send from hand to win back a spent Command (0 = once a match). */
+export const rechargeOf = (r: Ruleset) => r.commandRecharge ?? 0;
+
+/** May this general's spent Command still come back this match? */
+export function canRecharge(s: GameState, seat: number): boolean {
+  const p = s.seats[seat];
+  if (!s.rules.commands || !p.command || rechargeOf(s.rules) <= 0) return false;
+  const most = s.rules.commandRecharges ?? Infinity;
+  return (p.cmdUses ?? 0) <= most;
+}
+
+/** A card left the hand by its general's own choice: count it towards the Command's return. */
+function chargeCommand(s: GameState, seat: number) {
+  const p = s.seats[seat];
+  const need = rechargeOf(s.rules);
+  if (!s.rules.commands || !p.command || !p.commandUsed || need <= 0 || !canRecharge(s, seat)) return;
+  p.cmdCharge = (p.cmdCharge ?? 0) + 1;
+  if (p.cmdCharge >= need) {
+    p.commandUsed = false;
+    p.cmdCharge = 0;
+    log(s, { type: "recharge", seat, text: `${p.name} has fought hard enough to give the Command of ${COMMANDS[p.command].name} once more.` });
+  }
+}
 
 export function canCommand(s: GameState, seat: number): boolean {
   const p = s.seats[seat];
@@ -592,6 +621,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
         const card = takeFromHand(p, a.id);
         s.queue = [{ t: "endTurn", seat }];
         deploy(s, seat, card);
+        chargeCommand(s, seat);
       } else if (a.type === "pass") {
         p.passed = true;
         log(s, { type: "pass", seat, text: `${p.name} passes, and holds the line.` });
@@ -602,6 +632,8 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
           throw new IllegalAction("command unavailable");
         }
         p.commandUsed = true;
+        p.cmdCharge = 0;
+        p.cmdUses = (p.cmdUses ?? 0) + 1;
         const cmd = COMMANDS[p.command!];
         log(s, { type: "command", seat, text: `${p.name} gives the Command: ${cmd.name}!` });
         s.queue = [{ t: "endTurn", seat }];
@@ -630,7 +662,8 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
             s.queue.unshift({ t: "study", seat, n: 3 });
             break;
           case "siege":
-            drawCards(s, seat, 1);
+            // With little to shoot at, the arrows are not wasted: draw one more.
+            drawCards(s, seat, stunTargets(s, seat).length <= 1 ? 2 : 1);
             s.queue.unshift({ t: "siege", seat, left: 3 });
             break;
           case "felling": {
@@ -670,6 +703,7 @@ export function applyMut(s: GameState, seat: number, a: Action): void {
         const card = takeFromHand(p, a.id);
         s.pending = null;
         deploy(s, seat, card);
+        chargeCommand(s, seat);
       } else if (a.type === "hire" && d.hire && s.draw.length) {
         const card = s.draw.shift()!;
         s.pending = null;

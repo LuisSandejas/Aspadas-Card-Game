@@ -131,7 +131,7 @@ input[type="range"] { padding: 0; accent-color: var(--gold-deep); background: no
 .title-shade { position: absolute; inset: 0; pointer-events: none; background:
   linear-gradient(90deg, rgba(14,9,5,.94) 0%, rgba(14,9,5,.86) 26%, rgba(14,9,5,.45) 46%, rgba(14,9,5,0) 66%),
   radial-gradient(ellipse at 70% 50%, transparent 40%, rgba(10,6,3,.55) 100%); }
-.candle { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(circle at 22% 30%, rgba(255,190,110,.55), transparent 45%); animation: flicker 5s ease-in-out infinite; }
+.candle { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 22% 30%, rgba(255,190,110,.14), transparent 45%); animation: flicker 5s ease-in-out infinite; will-change: opacity; }
 @keyframes flicker { 0%,100% { opacity: .9; } 23% { opacity: .75; } 41% { opacity: 1; } 67% { opacity: .82; } 83% { opacity: .95; } }
 .motes { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .motes i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #ffe2a8; box-shadow: 0 0 6px 1px rgba(255,210,140,.6); animation: mote linear infinite; }
@@ -376,7 +376,8 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
 .table-felt { position: absolute; inset: 0; pointer-events: none; background:
   radial-gradient(ellipse 75% 70% at 50% 48%, rgba(20,12,8,0) 0%, rgba(20,12,8,.08) 45%, rgba(26,14,6,.55) 80%, rgba(12,7,3,.92) 100%),
   linear-gradient(180deg, rgba(12,7,3,.55) 0%, transparent 16%, transparent 72%, rgba(12,7,3,.82) 100%); }
-.table-candle { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(ellipse 60% 50% at 50% 46%, rgba(255,200,120,.7), transparent 70%); animation: flicker 6s ease-in-out infinite; }
+/* no blend mode here: a full screen soft light layer that flickers forced the whole table to be repainted every frame */
+.table-candle { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 60% 50% at 50% 46%, rgba(255,196,120,.16), rgba(255,180,100,.05) 45%, transparent 70%); animation: flicker 6s ease-in-out infinite; will-change: opacity; }
 .side { position: relative; display: flex; justify-content: center; gap: 2vw; min-height: 0; }
 .side.top { grid-area: top; align-items: flex-start; }
 .side.bottom { grid-area: bottom; align-items: flex-end; }
@@ -409,6 +410,9 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
 .side.top .cardv.is-target::after { border-color: #ff7a5a; box-shadow: 0 0 14px 3px rgba(255,90,60,.75); }
 @keyframes targetPulse { 50% { opacity: .45; transform: scale(1.04); } }
 .cardv.is-target:hover { transform: translateY(-4px); }
+/* a card that may be chosen rises above its pile, so it can always be touched */
+.pile-cards > .cardv.is-target { z-index: 4; }
+.pile-cards > .cardv.is-target:hover { z-index: 20; }
 .mini-card { --w: 78px; }
 .pick-card { --w: clamp(120px, 16vw, 180px); transition: transform .25s var(--ease); }
 .pick-card:hover { transform: translateY(-10px) scale(1.03); }
@@ -425,18 +429,21 @@ blockquote cite { display: block; font-size: .9em; opacity: .7; margin-top: 4px;
 /* hand */
 .dock { grid-area: dock; position: relative; display: grid; grid-template-columns: minmax(220px, auto) 1fr minmax(240px, 300px); align-items: end; gap: 10px; padding-bottom: 16px; }
 .hand { display: flex; justify-content: center; align-items: flex-end; padding: 18px 10px 0; min-height: calc(var(--hw) * 1.25); }
-.hand-slot { transform: translateY(var(--lift)) rotate(var(--rot)); transform-origin: 50% 120%; transition: transform .35s var(--ease); }
+.hand-slot { transform: translateY(var(--lift)) rotate(var(--rot)); transform-origin: 50% 120%; transition: transform .26s var(--ease); }
 .hand-slot + .hand-slot { margin-left: calc(var(--hw) * -0.28 - max(0px, (var(--n) - 9) * 4px)); }
 .hand-card { --w: var(--hw); }
-.hand-slot:hover { transform: perspective(700px) translateY(calc(var(--lift) - 30px)) rotate(0deg) scale(1.12) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform .2s ease-out; z-index: 60 !important; }
+/* lift and turn on the slot; the tilt follows the pointer on the inner wrap, quick and short */
+.hand-slot:hover { transform: translateY(calc(var(--lift) - 30px)) rotate(0deg) scale(1.12); transition: transform .14s var(--ease); z-index: 60 !important; }
+.hand-slot .drag-wrap { transform: perspective(700px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform .08s linear; }
 .hand-slot:hover .hand-card::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: calc(var(--w) * .06); background: radial-gradient(circle at var(--gx, 50%) var(--gy, 30%), rgba(255,240,200,.35), transparent 55%); mix-blend-mode: soft-light; }
-.drag-wrap { touch-action: none; cursor: grab; }
+.drag-wrap { touch-action: manipulation; }
+.drag-wrap.can-drag { touch-action: none; cursor: grab; }
 .hand-slot.held { z-index: 300 !important; transform: translateY(calc(var(--lift) - 30px)) scale(1.12) !important; transition: none !important; }
+.hand-slot.held .drag-wrap { transform: rotate(-2deg) scale(1.03); transition: transform .12s var(--ease); cursor: grabbing; filter: drop-shadow(0 24px 30px rgba(0,0,0,.55)); }
 .hand-slot.held .hand-card::before { display: none; }
-.hand-slot.held .drag-wrap { cursor: grabbing; filter: drop-shadow(0 24px 30px rgba(0,0,0,.55)); }
 body.card-held .side.bottom { outline: 2px dashed rgba(230,200,140,.35); outline-offset: -6px; border-radius: 18px; transition: outline-color .15s, background .15s; }
 body.card-over-field .side.bottom { outline: 2px solid rgba(248,231,166,.85); background: radial-gradient(ellipse at 50% 70%, rgba(248,231,166,.12), transparent 70%); }
-.hand-slot.sel { transform: translateY(calc(var(--lift) - 34px)) rotate(0deg) scale(1.1); }
+.hand-slot.sel { transform: translateY(calc(var(--lift) - 34px)) rotate(0deg) scale(1.1); transition: transform .14s var(--ease); }
 .hand-card.is-selected .card-svg { filter: drop-shadow(0 0 10px #ffd772) drop-shadow(0 8px 14px rgba(0,0,0,.6)); }
 .hand-card.is-dim { filter: saturate(.8) brightness(.9); }
 .opp-hand { display: flex; align-items: center; }
@@ -467,6 +474,14 @@ body.card-over-field .side.bottom { outline: 2px solid rgba(248,231,166,.85); ba
 .sb-command.ready { cursor: pointer; background: linear-gradient(180deg, rgba(120,80,24,.8), rgba(60,38,14,.8)); animation: cmdGlow 2s ease-in-out infinite; }
 .sb-command.ready:hover { filter: brightness(1.2); }
 .sb-command.used { opacity: .35; text-decoration: line-through; }
+.sb-command.charging { opacity: .8; }
+.sb-command.charging > span { opacity: .6; }
+.sb-charge { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; font: 600 12px var(--display); font-style: normal; color: var(--parch); }
+.sb-charge svg { transform: rotate(-90deg); }
+.sb-charge .ring-bg { fill: none; stroke: rgba(212,169,72,.25); stroke-width: 3; }
+.sb-charge .ring-fg { fill: none; stroke: var(--gold-hi); stroke-width: 3; stroke-linecap: round; transition: stroke-dasharray .45s var(--ease); }
+.sb-command.recharged { animation: cmdBack 1.6s ease-out; }
+@keyframes cmdBack { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,226,140,.9); } 18% { transform: scale(1.14); box-shadow: 0 0 26px 8px rgba(255,226,140,.75); filter: brightness(1.6); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,226,140,0); filter: none; } }
 @keyframes cmdGlow { 50% { box-shadow: 0 0 14px rgba(246,217,138,.55); } }
 .armed-tip { position: absolute; bottom: 100%; left: 10px; margin-bottom: 6px; padding: 4px 10px; border-radius: 6px; background: var(--gold); color: var(--ink); font: 400 13px var(--display); white-space: nowrap; }
 .dock-left { position: relative; align-self: center; }

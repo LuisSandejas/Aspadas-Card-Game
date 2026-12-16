@@ -4,9 +4,12 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { CAMPAIGN, GENERALS, PLAYER_PORTRAITS, type Chapter } from "../data/story";
 import { dailySeed, loadProfile, saveProfile, today, type Profile } from "../data/progress";
 import { LocalMatch, type MatchClient, type MatchMeta, type SeatInfo } from "../game/match";
+import { clearBattle, clearGuest, loadBattle, loadGuest, saveBattle, wasLive, type GuestSave, type SavedBattle, type SavedCtx } from "../game/save";
+import { HostLobby } from "../net/lobby";
+import { openTransport } from "../net/transport";
 import type { CommandId } from "../engine/generals";
 import type { Level } from "../ai/ai";
-import { Battle, type Outcome } from "./Battle";
+import { Battle, type BattleStats, type Outcome } from "./Battle";
 import { Title, type Dest } from "./screens/Title";
 import { Campaign } from "./screens/Campaign";
 import { Skirmish, type SkirmishOpts } from "./screens/Skirmish";
@@ -26,12 +29,41 @@ type Ctx =
   | { kind: "online" };
 
 type ScreenState =
-  | { k: "title" | "campaign" | "skirmish" | "friends" | "codex" | "settings" | "howto" }
-  | { k: "battle"; client: MatchClient; ctx: Ctx; dispose?: () => void; id: number }
+  | { k: "title" | "campaign" | "skirmish" | "codex" | "settings" | "howto" }
+  | { k: "friends"; rejoin?: GuestSave | null }
+  | { k: "battle"; client: MatchClient; ctx: Ctx; dispose?: () => void; id: number; stats?: BattleStats | null }
   | { k: "results"; reward: Reward; ctx: Ctx };
 
 const LEVEL_XP: Record<Level, number> = { recruit: 1, veteran: 1.3, warlord: 1.7 };
 const DAILY_FOES = ["garza", "rodrigo", "ysabel", "ines", "anselmo", "sombra"];
+
+function toSaved(ctx: Ctx): SavedCtx {
+  switch (ctx.kind) {
+    case "campaign":
+      return { kind: "campaign", chapterId: ctx.ch.id };
+    case "skirmish":
+      return { kind: "skirmish", o: ctx.o };
+    case "hotseat":
+      return { kind: "hotseat", o: ctx.o };
+    default:
+      return { kind: ctx.kind };
+  }
+}
+
+function fromSaved(c: SavedCtx): Ctx | null {
+  if (c.kind === "campaign") {
+    const ch = CAMPAIGN.find((x) => x.id === c.chapterId);
+    return ch ? { kind: "campaign", ch } : null;
+  }
+  return c as Ctx;
+}
+
+/** A line for the title screen about the battle that waits to be resumed. */
+function resumeLine(b: SavedBattle): string {
+  const foes = b.meta.seats.filter((_, i) => b.state.seats[i]?.team !== b.state.seats[b.me]?.team);
+  const who = foes.length === 1 ? foes[0].name : foes.map((x) => x.name.split(" ")[0]).join(" & ");
+  return `Against ${who} · round ${b.state.round} of ${b.state.rules.maxRounds}`;
+}
 
 function yesterday(): string {
   const d = new Date(Date.now() - 864e5);
@@ -42,6 +74,14 @@ export function App() {
   const [profile, setProfile] = useState<Profile>(loadProfile);
   const [screen, setScreen] = useState<ScreenState>({ k: "title" });
   const bid = useRef(0);
+  // A battle left unfinished in this browser (offered on the title screen).
+  const [saved, setSaved] = useState<SavedBattle | null>(() => {
+    const b = loadBattle();
+    return b && b.ctx.kind !== "online" ? b : null;
+  });
+  // The medal tally of the battle on the table, saved along with it.
+  const ui = useRef<BattleStats | null>(null);
+  const writer = useRef<(() => void) | null>(null);
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
@@ -90,12 +130,78 @@ export function App() {
     return { name: g.name, portrait: g.portrait, generalId: id, command: g.command, ctl: { kind: "ai", level } };
   };
 
+  /** Save the battle after every move, so a refresh can pick it up again. */
+  const keep = (m: LocalMatch, ctx: Ctx, host?: HostLobby) => {
+    const write = () => saveBattle({ state: m.s, meta: m.meta, me: m.me, ctx: toSaved(ctx), ui: ui.current, host: host?.saveInfo() });
+    m.onChange = write;
+    if (host) host.onSeatsChanged = write;
+    writer.current = write;
+    return write;
+  };
+
   const launch = (meta: MatchMeta, ctx: Ctx) => {
     const m = new LocalMatch(meta);
+    ui.current = null;
+    keep(m, ctx);
+    setSaved(null);
     m.start();
     audio.play("shuffle");
     setScreen({ k: "battle", client: m, ctx, id: ++bid.current });
   };
+
+  const resume = (b: SavedBattle) => {
+    const ctx = fromSaved(b.ctx);
+    if (!ctx) {
+      clearBattle();
+      setSaved(null);
+      return;
+    }
+    try {
+      const m = new LocalMatch(b.meta, { state: b.state, me: b.me });
+      ui.current = (b.ui as BattleStats) ?? null;
+      keep(m, ctx);
+      setSaved(null);
+      m.start();
+      audio.play("shuffle");
+      setScreen({ k: "battle", client: m, ctx, id: ++bid.current, stats: ui.current });
+    } catch (e) {
+      console.warn("the saved battle could not be restored", e);
+      clearBattle();
+      setSaved(null);
+    }
+  };
+
+  const resumeHost = async (b: SavedBattle) => {
+    const h = b.host!;
+    try {
+      const t = await openTransport(h.code);
+      const lobby = await HostLobby.resume(t, h, b.meta, b.state, b.me);
+      const m = lobby.match!;
+      const ctx: Ctx = { kind: "online" };
+      ui.current = (b.ui as BattleStats) ?? null;
+      keep(m, ctx, lobby)();
+      setScreen({ k: "battle", client: m, ctx, dispose: () => lobby.dispose(), id: ++bid.current, stats: ui.current });
+    } catch (e) {
+      console.warn("the hosted battle could not be restored", e);
+      clearBattle();
+    }
+  };
+
+  // A refresh in the middle of a battle: go straight back to it.
+  useEffect(() => {
+    if (!wasLive()) {
+      const g = loadGuest();
+      if (g) setScreen({ k: "friends", rejoin: g });
+      return;
+    }
+    const b = loadBattle();
+    if (b && b.ctx.kind === "online" && b.host) resumeHost(b);
+    else if (b && b.ctx.kind !== "online") resume(b);
+    else {
+      const g = loadGuest();
+      if (g) setScreen({ k: "friends", rejoin: g });
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = (ctx: Ctx) => {
     switch (ctx.kind) {
@@ -139,6 +245,11 @@ export function App() {
   };
 
   const finish = (o: Outcome, ctx: Ctx) => {
+    // The battle is over: nothing is left to resume.
+    writer.current = null;
+    clearBattle();
+    if (ctx.kind === "online") clearGuest();
+    ui.current = null;
     const v = o.view;
     const won = o.result === "win";
     const myRounds = v.results.filter((r) => r.winner === o.myTeam).length;
@@ -230,7 +341,9 @@ export function App() {
   };
 
   const go = (d: Dest) => {
-    if (d === "daily") start({ kind: "daily" });
+    if (d === "resume") {
+      if (saved) resume(saved);
+    } else if (d === "daily") start({ kind: "daily" });
     else setScreen({ k: d });
   };
 
@@ -240,7 +353,7 @@ export function App() {
   let body: React.ReactNode = null;
   switch (screen.k) {
     case "title":
-      body = <Title key="title" profile={profile} go={go} />;
+      body = <Title key="title" profile={profile} go={go} resume={saved ? resumeLine(saved) : null} />;
       break;
     case "campaign":
       body = <Campaign key="campaign" profile={profile} onBack={back} setCommand={setCommand} onStart={(ch) => start({ kind: "campaign", ch })} />;
@@ -249,7 +362,23 @@ export function App() {
       body = <Skirmish key="skirmish" profile={profile} onBack={back} setCommand={setCommand} onStart={(o) => start({ kind: "skirmish", o })} />;
       break;
     case "friends":
-      body = <Friends key="friends" profile={profile} onBack={back} onHotseat={(o) => start({ kind: "hotseat", o })} onOnline={(client, dispose) => setScreen({ k: "battle", client, ctx: { kind: "online" }, dispose, id: ++bid.current })} />;
+      body = (
+        <Friends
+          key="friends"
+          profile={profile}
+          rejoin={screen.rejoin}
+          onBack={back}
+          onHotseat={(o) => start({ kind: "hotseat", o })}
+          onOnline={(client, dispose, lobby) => {
+            const ctx: Ctx = { kind: "online" };
+            ui.current = null;
+            writer.current = null;
+            // The host keeps the whole battle; a guest keeps only its seat token.
+            if (lobby instanceof HostLobby && client instanceof LocalMatch) keep(client, ctx, lobby)();
+            setScreen({ k: "battle", client, ctx, dispose, id: ++bid.current });
+          }}
+        />
+      );
       break;
     case "codex":
       body = <Codex key="codex" onBack={back} />;
@@ -267,6 +396,11 @@ export function App() {
           key={`b${s.id}`}
           client={s.client}
           hints={profile.hints && (s.ctx.kind !== "online" || true)}
+          resumeStats={s.stats}
+          onStats={(st) => {
+            ui.current = st;
+            writer.current?.();
+          }}
           onEnd={(o) => {
             s.client.dispose();
             finish(o, s.ctx);
