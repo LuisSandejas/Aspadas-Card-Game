@@ -1,6 +1,6 @@
 // Player profile and progression, kept in this browser (localStorage).
-import type { CommandId } from "../engine/generals";
-import { RANKS } from "./story";
+import { COMMANDS, type CommandId } from "../engine/generals";
+import { CAMPAIGN, RANKS } from "./story";
 import type { CardSetId } from "../ui/art/sets";
 
 export interface Profile {
@@ -18,6 +18,8 @@ export interface Profile {
   hints: boolean;
   /** Which deck of art to draw: the islands (default) or the old empire. */
   cardSet: CardSetId;
+  /** Developer access on this browser: every chapter and every Command open. */
+  dev?: boolean;
 }
 
 const KEY = "aspadas.profile.v1";
@@ -49,7 +51,7 @@ export function loadProfile(): Profile {
       // Commands earned under the old road of the tale.
       const earned: [string, CommandId][] = [["c1", "siege"], ["c2", "felling"], ["c6", "seal"]];
       for (const [ch, c] of earned) if (p.campaign.includes(ch) && !p.commands.includes(c)) p.commands = [...p.commands, c];
-      return p;
+      return withDev(p);
     }
   } catch {
     /* storage unavailable */
@@ -97,3 +99,38 @@ export const MEDALS: Record<string, { name: string; text: string }> = {
   warlord: { name: "Bane of Warlords", text: "Defeat a general of Warlord strength in Skirmish." },
   frugal: { name: "Iron Purse", text: "Win the first round while playing 3 cards or fewer." },
 };
+
+/** With developer access, every Command is open (earned ones stay recorded as they were). */
+export function withDev(p: Profile): Profile {
+  if (!p.dev) return p;
+  const all = Object.keys(COMMANDS) as CommandId[];
+  return all.every((c) => p.commands.includes(c)) ? p : { ...p, commands: [...p.commands, ...all.filter((c) => !p.commands.includes(c))] };
+}
+
+/** Turning developer access off leaves only the Commands earned on the road of the tale. */
+export function withoutDev(p: Profile): Profile {
+  const earned = new Set<CommandId>(["archives"]);
+  for (const ch of CAMPAIGN) if (ch.unlocks && p.campaign.includes(ch.id)) earned.add(ch.unlocks as CommandId);
+  const commands = [...earned];
+  return { ...p, dev: false, commands, chosenCommand: commands.includes(p.chosenCommand) ? p.chosenCommand : "archives" };
+}
+
+// The developer key is checked against its SHA-256 hash, so the key itself is not in the code.
+const DEV_HASH = "77b0eb2688d244ee6102f94647993560655e9ed06079a932151bd4326ff5f0a8";
+
+/** Reads ?dev=<key> (or ?dev=off) from the address once, then removes it from the address bar. */
+export async function devFromUrl(): Promise<boolean | null> {
+  try {
+    const url = new URL(location.href);
+    const key = url.searchParams.get("dev");
+    if (key === null) return null;
+    url.searchParams.delete("dev");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    if (key === "off") return false;
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+    const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return hex === DEV_HASH ? true : null;
+  } catch {
+    return null;
+  }
+}

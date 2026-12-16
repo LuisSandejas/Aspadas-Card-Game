@@ -681,3 +681,5 @@ body.card-over-field .side.bottom { outline: 2px solid rgba(248,231,166,.85); ba
 @media (max-height: 640px) and (max-width: 600px) { .mi-sub { display: none; } }
 
 .battle, .title-screen, .campaign { overflow: hidden; overflow: clip; }
+
+.dev-chip { margin-left: 8px; padding: 1px 7px; border-radius: 99px; font-style: normal; font-size: .72em; letter-spacing: .08em; text-transform: uppercase; color: #1b1306; background: linear-gradient(180deg, #f3d98d, #c99a3a); vertical-align: 1px; }

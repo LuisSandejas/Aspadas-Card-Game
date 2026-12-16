@@ -45,7 +45,7 @@ export function Campaign({ profile, onBack, onStart, setCommand }: { profile: Pr
   const [story, setStory] = useState(false);
   const ch = CAMPAIGN[sel];
   const g = GENERALS[ch.foe];
-  const unlocked = (i: number) => i === 0 || profile.campaign.includes(CAMPAIGN[i - 1].id);
+  const unlocked = (i: number) => i === 0 || !!profile.dev || profile.campaign.includes(CAMPAIGN[i - 1].id);
   const done = profile.campaign.includes(ch.id);
   const reached = Math.min(CAMPAIGN.length - 1, profile.campaign.length);
 

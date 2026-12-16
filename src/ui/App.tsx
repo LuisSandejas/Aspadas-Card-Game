@@ -2,7 +2,7 @@
 import { AnimatePresence } from "framer-motion";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { CAMPAIGN, GENERALS, PLAYER_PORTRAITS, type Chapter } from "../data/story";
-import { dailySeed, loadProfile, saveProfile, today, type Profile } from "../data/progress";
+import { dailySeed, devFromUrl, loadProfile, saveProfile, today, withDev, withoutDev, type Profile } from "../data/progress";
 import { LocalMatch, type MatchClient, type MatchMeta, type SeatInfo } from "../game/match";
 import { clearBattle, clearGuest, loadBattle, loadGuest, saveBattle, wasLive, type GuestSave, type SavedBattle, type SavedCtx } from "../game/save";
 import { HostLobby } from "../net/lobby";
@@ -92,6 +92,14 @@ export function App() {
       return n;
     });
   }, []);
+
+  // Developer access: open the game once with ?dev=<key> (or ?dev=off to turn it off).
+  useEffect(() => {
+    devFromUrl().then((on) => {
+      if (on === true) update((p) => withDev({ ...p, dev: true }));
+      else if (on === false) update((p) => withoutDev(p));
+    });
+  }, [update]);
 
   // unlock audio on the first gesture
   useEffect(() => {

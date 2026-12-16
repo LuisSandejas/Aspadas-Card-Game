@@ -107,7 +107,10 @@ export function Title({ profile, go, resume }: { profile: Profile; go: (d: Dest)
           </div>
           <div className="pc-info">
             <b>{profile.name}</b>
-            <span>{rank.title}</span>
+            <span>
+              {rank.title}
+              {profile.dev && <em className="dev-chip">Developer</em>}
+            </span>
             <div className="xpbar">
               <i style={{ width: `${Math.round(rank.progress * 100)}%` }} />
             </div>
