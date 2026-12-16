@@ -12,6 +12,14 @@ and be the first to complete three groups of different colours.
 - **Play against Bots**: one to four bot classmates, on your own device. The
   game is saved, so you can resume it from the menu.
 
+Both modes have two settings, chosen in the menu or by the host in the lobby:
+
+- **Deck**: Classic, or **No Mercy**, which adds Priority Enrolment, Bursary
+  Clawback, Locker Raid and Study Pods, a third Exam Week Surge, debt chips
+  for charges you cannot cover, and a one Free Elective per group limit.
+- **Halls**: each player joins one of nine halls at the start, each with its
+  own power. Tap a crest on a mat to read it.
+
 ## Develop
 
 ```
@@ -25,6 +33,12 @@ npm run build:redbird   # dist-redbird/
 - `src/bot.ts` is the bot classmate.
 - `src/room.ts` runs rooms: the host's browser holds the game and sends each
   friend their own sealed view.
+- `src/engine/halls.ts` holds the nine Hall powers and their tuning numbers.
+  `npx tsx redbird/sim/halls.ts 2000 classic all` plays bot games to check
+  their balance.
+- `src/net.ts` is the link between browsers: Supabase Realtime with reconnects,
+  plus a BroadcastChannel for tabs on one machine (`?net=local` uses only the
+  latter).
 - `src/art.tsx` draws every icon, the card back and the tokens as SVG.
 
 ## Credits

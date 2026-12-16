@@ -1,17 +1,18 @@
 // Everyone's side of the table: course groups as stacked cards, the bank as
 // a pile of notes, and the cards played lately.
 import { motion } from "framer-motion";
-import { TokenIcon } from "./art";
+import { DebtChip, TokenIcon } from "./art";
 import { Card, CardFace } from "./Card";
 import { COLOUR, DEFS } from "./engine/cards";
 import { type GameEvent, type GameState, type Group, completedColours, fee, isComplete, validCount, valueOf } from "./engine/game";
 import { seatColour, seatToken } from "./seats";
+import { HallBadge } from "./Halls";
 
 export type Size = "mine" | "table" | "mini";
 
 export function Stars({ n }: { n: number }) {
   return (
-    <span className="stars" title={`${n} of 3 requirements complete`}>
+    <span className="stars" aria-label={`${n} of 3 requirements complete`}>
       {[0, 1, 2].map((i) => (
         <i key={i} className={i < n ? "on" : ""} />
       ))}
@@ -19,13 +20,31 @@ export function Stars({ n }: { n: number }) {
   );
 }
 
-/** A course group, its cards stacked so every title shows; hover one to read it. */
-export function GroupView({ s, g, size = "table", onCard, pickable }: { s: GameState; g: Group; size?: Size; onCard?: (id: string) => void; pickable?: (id: string) => boolean }) {
+/** A course group, its cards stacked so every title shows. `still`: a copy shown in a
+ *  sheet or modal, which must not borrow the table cards' identity (or the table's
+ *  cards would hide behind it). */
+export function GroupView({
+  s,
+  g,
+  size = "table",
+  onCard,
+  pickable,
+  still = false,
+  sealed = false,
+}: {
+  s: GameState;
+  g: Group;
+  size?: Size;
+  onCard?: (id: string) => void;
+  pickable?: (id: string) => boolean;
+  still?: boolean;
+  sealed?: boolean;
+}) {
   const info = COLOUR[g.colour];
   const done = isComplete(s, g);
-  const cards = [...g.cards, ...(g.distinction ? [g.distinction] : []), ...(g.deans ? [g.deans] : [])];
+  const cards = [...g.cards, ...(g.distinction ? [g.distinction] : []), ...(g.deans ? [g.deans] : []), ...(g.pod ? [g.pod] : [])];
   return (
-    <motion.div layout className={`group z-${size} ${done ? "done" : ""}`} style={{ ["--c" as string]: info.hex, ["--n" as string]: cards.length }}>
+    <div className={`group z-${size} ${done ? "done" : ""} ${sealed ? "sealed" : ""}`} style={{ ["--c" as string]: info.hex, ["--n" as string]: cards.length }}>
       <div className="g-head">
         <span className="g-name">{info.short}</span>
         <span className="g-count">
@@ -38,13 +57,18 @@ export function GroupView({ s, g, size = "table", onCard, pickable }: { s: GameS
           const can = onCard && (!pickable || pickable(c));
           return (
             <div key={c} className="cc" style={{ ["--i" as string]: i }}>
-              <Card id={c} k={s.deck[c]} as={g.colour} className={i >= g.cards.length ? "honour" : ""} onClick={can ? () => onCard!(c) : undefined} dim={!!pickable && !pickable(c)} />
+              <Card id={still ? undefined : c} layout={!still} k={s.deck[c]} as={g.colour} className={i >= g.cards.length ? "honour" : ""} onClick={can ? () => onCard!(c) : undefined} dim={!!pickable && !pickable(c)} />
             </div>
           );
         })}
       </div>
       {done && <div className="g-done">Complete</div>}
-    </motion.div>
+      {sealed && (
+        <div className="g-seal" aria-label="Warden's Seal">
+          <span />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -62,7 +86,7 @@ export function BankStack({ s, p, size = "table", onOpen }: { s: GameState; p: n
       <div className="bank-fan" style={{ ["--n" as string]: Math.max(1, shown.length) }}>
         {shown.map((c, i) => (
           <div key={c} className="bf" style={{ ["--i" as string]: i }}>
-            <Card id={c} k={s.deck[c]} />
+            <Card k={s.deck[c]} layout={false} />
           </div>
         ))}
         {!shown.length && <div className="bank-empty">Empty</div>}
@@ -72,17 +96,34 @@ export function BankStack({ s, p, size = "table", onOpen }: { s: GameState; p: n
   );
 }
 
-export function PlayerZone({ s, p, active, onOpen, me }: { s: GameState; p: number; active: boolean; onOpen: () => void; me: number }) {
+/** The debt chips a player owes (No Mercy). */
+export function Debts({ s, p }: { s: GameState; p: number }) {
+  const ds = (s.debts ?? []).filter((d) => d.from === p);
+  if (!ds.length) return null;
+  const total = ds.reduce((a, d) => a + d.amount, 0);
+  return (
+    <span className="debts" aria-label={`Owes ${total} cr in debt chips`}>
+      {ds.slice(0, 3).map((d, i) => (
+        <DebtChip key={i} size={22} />
+      ))}
+      <b>{total}</b>
+    </span>
+  );
+}
+
+export function PlayerZone({ s, p, active, onOpen, me, onHall }: { s: GameState; p: number; active: boolean; onOpen: () => void; me: number; onHall: (p: number) => void }) {
   const pl = s.players[p];
   const done = completedColours(s, p).length;
   return (
-    <motion.section layout className={`zone opp ${active ? "active" : ""}`} style={{ ["--pc" as string]: seatColour(p) }} data-seat={p}>
+    <section className={`zone opp ${active ? "active" : ""}`} style={{ ["--pc" as string]: seatColour(p) }} data-seat={p}>
       <header className="zone-head" onClick={onOpen}>
         <span className="tok">
           <TokenIcon token={seatToken(p)} size={20} />
         </span>
         <span className="zone-name">{pl.name}</span>
-        <span className="hand-count" title="Cards in hand">
+        <HallBadge s={s} p={p} onOpen={onHall} size={24} />
+        <Debts s={s} p={p} />
+        <span className="hand-count">
           <span className="mini-backs">
             {pl.hand.slice(0, 7).map((_, i) => (
               <i key={i} style={{ left: i * 4 }} />
@@ -97,12 +138,12 @@ export function PlayerZone({ s, p, active, onOpen, me }: { s: GameState; p: numb
         <BankStack s={s} p={p} size="mini" onOpen={onOpen} />
         <div className="groups">
           {pl.groups.map((g) => (
-            <GroupView key={g.id} s={s} g={g} size="mini" />
+            <GroupView key={g.id} s={s} g={g} size="mini" sealed={!!pl.seal && pl.seal === g.id} />
           ))}
           {!pl.groups.length && <div className="none">No courses yet</div>}
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }
 
@@ -112,6 +153,7 @@ const VERB: Partial<Record<GameEvent["t"], string>> = {
   action: "played",
   oh: "charged",
   honour: "earned",
+  settle: "settled",
   appeal: "appealed",
   move: "moved",
 };
@@ -132,7 +174,7 @@ export function lastPlay(s: GameState, me: number): { key: string; caption: stri
 export function PlayedFeed({ s, me, onOpen }: { s: GameState; me: number; onOpen: () => void }) {
   const items = s.log.filter((e) => e.key && VERB[e.t] && DEFS[e.key] && e.p !== undefined).slice(-7);
   return (
-    <button className="feed" onClick={onOpen} title="See every card played">
+    <button className="feed" onClick={onOpen}>
       <div className="feed-head">Recent plays</div>
       <div className="feed-row">
         {items.map((e) => (
@@ -156,7 +198,7 @@ export function PlayedModal({ s, me, onClose }: { s: GameState; me: number; onCl
   const discards = [...s.discard].reverse();
   const plays = s.log.filter((e) => e.key && VERB[e.t] && DEFS[e.key] && e.p !== undefined).reverse();
   return (
-    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} onClick={onClose}>
+    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.14 } }} onClick={onClose}>
       <motion.div className="sheet wide" initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h3>Cards played this term</h3>
@@ -196,7 +238,7 @@ export function AreaPeek({ s, p, me, onClose }: { s: GameState; p: number; me: n
   const pl = s.players[p];
   const total = pl.transcript.reduce((a, c) => a + valueOf(s, c), 0);
   return (
-    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} onClick={onClose}>
+    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.14 } }} onClick={onClose}>
       <motion.div className="sheet wide" initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h3 style={{ color: seatColour(p) }}>
@@ -216,7 +258,7 @@ export function AreaPeek({ s, p, me, onClose }: { s: GameState; p: number; me: n
         <div className="step">Courses</div>
         <div className="area">
           {pl.groups.map((g) => (
-            <GroupView key={g.id} s={s} g={g} size="table" />
+            <GroupView key={g.id} s={s} g={g} size="table" still sealed={!!pl.seal && pl.seal === g.id} />
           ))}
           {!pl.groups.length && <p className="hint">No courses yet.</p>}
         </div>

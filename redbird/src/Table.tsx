@@ -1,10 +1,13 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TokenIcon } from "./art";
+import { HallCrest, TokenIcon } from "./art";
 import { audio } from "./audio";
-import { Card, CardFace } from "./Card";
+import { Card, CardFace, holdFlight } from "./Card";
 import { COLOUR, DEFS, placeColours } from "./engine/cards";
-import { type Action, type GameState, PLAYS, completedColours, isComplete } from "./engine/game";
+import { HALLS, TUNE } from "./engine/halls";
+import { type Action, type GameState, completedColours, has, isComplete, playsFor, playsLeft, powerReady, validCount } from "./engine/game";
+import { useHandDrag } from "./Drag";
+import { HallBadge, HallInfo, HallPick, PeekSheet, peeking } from "./Halls";
 import { Effects } from "./Effects";
 import { Graduation } from "./Graduation";
 import { Prompts } from "./Prompts";
@@ -12,7 +15,7 @@ import type { Client } from "./room";
 import { seatColour, seatToken } from "./seats";
 import { type Flow, Sheet, handOptions } from "./Sheet";
 import { SoundToggles } from "./Sound";
-import { AreaPeek, BankStack, GroupView, PlayedModal, PlayerZone, Stars, lastPlay } from "./Zones";
+import { AreaPeek, BankStack, Debts, GroupView, PlayedModal, PlayerZone, Stars, lastPlay } from "./Zones";
 
 export { GroupView };
 
@@ -47,17 +50,18 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
   const [flow, setFlow] = useState<Flow | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [peek, setPeek] = useState<number | null>(null);
+  const [hallInfo, setHallInfo] = useState<number | null>(null);
+  const [showPeek, setShowPeek] = useState(false);
   const [played, setPlayed] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [fxBusy, setFxBusy] = useState(false);
-  const [drag, setDrag] = useState<string | null>(null);
-  const [dropT, setDropT] = useState<string | null>(null);
-  const dragging = useRef(false);
+  /** Cards just played from the hand, faded until the host's answer arrives (guests only). */
+  const [sent, setSent] = useState<{ card: string; n: number } | null>(null);
   const pend = s.pending;
-  const myTurn = !!pend && pend.kind === "turn" && pend.p === me;
-  const left = PLAYS - s.plays;
+  const myTurn = s.phase === "play" && !!pend && pend.kind === "turn" && pend.p === me;
+  const left = playsLeft(s);
   const mine = s.players[me];
   const others = useMemo(() => {
     const N = s.players.length;
@@ -68,6 +72,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
     if (!client.error) return;
     audio.play("error");
     setToast(client.error);
+    setSent(null);
     client.error = null;
     const t = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(t);
@@ -81,14 +86,28 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
   }, [myTurn]);
   useEffect(() => {
     if (sel && !mine.hand.includes(sel)) setSel(null);
-    if (flow && !mine.hand.includes(flow.card) && !mine.groups.some((g) => g.cards.includes(flow.card))) setFlow(null);
+    if (flow && "card" in flow && flow.card && !mine.hand.includes(flow.card) && !mine.groups.some((g) => g.cards.includes(flow.card))) setFlow(null);
+    if (sent && s.n !== sent.n) setSent(null);
   }, [s.n]);
+  // A move the host never answers must not leave a card faded for good.
+  useEffect(() => {
+    if (!sent) return;
+    const t = setTimeout(() => setSent(null), 4000);
+    return () => clearTimeout(t);
+  }, [sent]);
   useEffect(() => {
     if (s.phase === "play") audio.setScene("game");
   }, [s.phase]);
+  // Hall V: show the hand we just peeked at.
+  const isPeeking = peeking(s, me);
+  useEffect(() => {
+    if (isPeeking) setShowPeek(true);
+    else setShowPeek(false);
+  }, [isPeeking]);
 
   const act = (a: Action) => {
     setSel(null);
+    if (!client.isHost && "card" in a && a.card && mine.hand.includes(a.card)) setSent({ card: a.card, n: s.n });
     client.act(a);
   };
 
@@ -98,15 +117,6 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 2400);
   };
 
-  // Drag and drop: what lies under the pointer, and what dropping there means.
-  const targetAt = (x: number, y: number): string | null => {
-    for (const el of document.elementsFromPoint(x, y)) {
-      if (el.closest(".hand")) continue;
-      const z = el.closest("[data-drop]");
-      if (z) return z.getAttribute("data-drop");
-    }
-    return null;
-  };
   const drop = (c: string, t: string | null) => {
     if (!t || !myTurn) return;
     const k = s.deck[c];
@@ -116,34 +126,54 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
     const opts = handOptions(s, me, c, (f) => (setSel(null), setFlow(f)), act);
     const bank = opts.find((o) => o.cls === "gold");
     const main = opts.filter((o) => o.cls === "primary");
+    // The card lands where it was dropped, rather than flying back from the hand.
+    holdFlight(c);
     if (t === "bank") {
       if (!bank) return say("Courses can't be banked. Drop it on your courses.");
       return bank.off ? say(bank.off) : (audio.play("bank"), bank.on());
     }
     if (t.startsWith("g:")) {
       const [, col, gid] = t.split(":");
-      if ((d.kind === "course" || d.kind === "cross") && placeColours(k).includes(col as never)) return act({ type: "place", card: c, colour: col as never });
-      // Honours go straight onto the group they are dropped on.
+      const g = mine.groups.find((x) => x.id === gid);
+      if ((d.kind === "course" || d.kind === "cross") && placeColours(k).includes(col as never)) {
+        const m = main[0];
+        if (m?.off) return say(m.off);
+        return act({ type: "place", card: c, colour: col as never });
+      }
+      // Honours and Study Pods go straight onto the group they are dropped on.
       if (d.action === "distinction" || d.action === "deans") {
-        const g = mine.groups.find((x) => x.id === gid);
         if (g && !COLOUR[g.colour].honours) return say(`${COLOUR[g.colour].short} groups can't hold a Distinction or Dean's List.`);
         if (g && !isComplete(s, g)) return say("Finish this group first: honours go on completed groups.");
         if (g && d.action === "deans" && !g.distinction) return say("A Dean's List needs a Distinction on that group first.");
         if (g) return act({ type: d.action, card: c, groupId: g.id });
       }
+      if (d.action === "pod" && g) {
+        if (g.pod) return say("That group already has a Study Pod.");
+        if (validCount(s, g) < 1) return say("A Study Pod needs a real course in the group.");
+        return act({ type: "pod", card: c, groupId: g.id });
+      }
     }
-    if (t.startsWith("opp:") && d.action === "fine") return act({ type: "fine", card: c, target: +t.slice(4) });
+    if (t.startsWith("opp:")) {
+      const target = +t.slice(4);
+      if (d.action === "fine") return act({ type: "fine", card: c, target });
+      if (d.action === "raid") return s.players[target].hand.length ? act({ type: "raid", card: c, target }) : say("Their locker is empty.");
+      if (d.action === "clawback") return s.players[target].transcript.length ? setFlow({ card: c, step: "clawback", target, picks: [] }) : say("Their bank is empty.");
+      if (d.action === "snipe" || d.action === "priority") return setFlow({ card: c, step: "snipe", any: d.action === "priority", target });
+    }
     if (d.kind === "credit") return act({ type: "bank", card: c });
     const ok = main.filter((o) => !o.off);
     if (!ok.length) return say(main[0]?.off ?? "That card can't be played now.");
     if (ok.length === 1) return ok[0].on();
     setFlow({ card: c, step: "enrol" });
   };
+  const hd = useHandDrag(myTurn && !flow, drop);
+  const drag = hd.drag;
+  const dropT = hd.over;
   const dz = (key: string, cls = "") => ({ "data-drop": key, className: `${cls} ${drag ? "can-drop" : ""} ${dropT === key ? "over" : ""}` });
 
   // One tap does the obvious thing: bank credits, enrol single-colour courses.
   const tapHand = (c: string) => {
-    if (dragging.current) return;
+    if (hd.justDragged()) return;
     if (!myTurn) {
       audio.play("select");
       setSel((x) => (x === c ? null : c));
@@ -151,8 +181,9 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
     }
     const k = s.deck[c];
     const d = DEFS[k];
+    const noCourse = has(s, me, "h2") && !!TUNE.h2NoCourse && s.plays >= 3;
     if (left > 0 && d?.kind === "credit") return act({ type: "bank", card: c });
-    if (left > 0 && d?.kind === "course") return act({ type: "place", card: c, colour: placeColours(k)[0] });
+    if (left > 0 && d?.kind === "course" && !noCourse) return act({ type: "place", card: c, colour: placeColours(k)[0] });
     audio.play("select");
     setSel((x) => (x === c ? null : c));
   };
@@ -161,48 +192,66 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
 
   const waitingFor = pend && pend.p !== me ? s.players[pend.p].name : null;
   const waitText =
-    pend && waitingFor
-      ? pend.kind === "turn"
-        ? `${waitingFor}'s turn`
-        : pend.kind === "appeal"
-          ? `${waitingFor} is deciding whether to appeal`
-          : pend.kind === "pay"
-            ? `${waitingFor} is paying ${s.players[pend.to].name} ${pend.amount} cr`
-            : pend.kind === "place"
-              ? `${waitingFor} is placing a card`
-              : `${waitingFor} is discarding`
-      : null;
+    s.phase === "pick"
+      ? "Choosing halls"
+      : pend && waitingFor
+        ? pend.kind === "turn"
+          ? `${waitingFor}'s turn`
+          : pend.kind === "appeal"
+            ? `${waitingFor} is deciding whether to appeal`
+            : pend.kind === "pay"
+              ? `${waitingFor} is paying ${s.players[pend.to].name} ${pend.amount} cr`
+              : pend.kind === "settle"
+                ? `${waitingFor} is settling a debt chip`
+                : pend.kind === "place"
+                  ? `${waitingFor} is placing a card`
+                  : `${waitingFor} is discarding`
+        : null;
 
   const last = lastPlay(s, me);
   const spotKey = last?.key ?? null;
   const handN = mine.hand.length;
+  const myHall = s.rules?.halls ? mine.hall : null;
+  const hallOk = !!myHall && myHall in HALLS;
+  const plays = s.phase === "play" ? playsFor(s, s.turn) : 3;
+
+  // Active powers on my turn: Hall III's seal and Hall V's peek.
+  const power =
+    myTurn && hallOk
+      ? myHall === "h3" && mine.groups.length && (mine.seal || powerReady(s, me))
+        ? { label: mine.seal ? "Move seal" : "Place seal", on: () => setFlow({ card: "", step: "seal" }) }
+        : myHall === "h5" && powerReady(s, me) && others.some((i) => s.players[i].hand.length)
+          ? { label: "Peek at a hand", on: () => setFlow({ card: "", step: "peek" }) }
+          : myHall === "h5" && isPeeking
+            ? { label: "See their hand", on: () => setShowPeek(true) }
+            : null
+      : null;
 
   return (
-    <div
-      className={`table n${s.players.length} ${drag ? "dragging" : ""}`}
-      onPointerDown={() => audio.unlock()}
-    >
+    <div className={`table n${s.players.length} ${drag ? "dragging" : ""}`} onPointerDown={() => audio.unlock()}>
       <div className="table-bg" />
       <header className="topbar">
-        <button className="icon-btn" onClick={() => setConfirmLeave(true)} title="Leave" aria-label="Leave">
+        <button className="icon-btn" onClick={() => setConfirmLeave(true)} aria-label="Leave">
           ←
         </button>
         <div className="title">
           <b>Red Bird Diaries</b>
+          {s.rules?.deck === "nomercy" && <span className="code nm">No Mercy</span>}
           {client.online && <span className="code">Room {client.code}</span>}
         </div>
         <SoundToggles />
-        <button className="icon-btn" onClick={() => (audio.play("open"), setLogOpen((x) => !x))} title="Term diary" aria-label="Term diary">
+        <button className="icon-btn" onClick={() => (audio.play("open"), setLogOpen((x) => !x))} aria-label="Term diary">
           ☰
         </button>
       </header>
+      {client.stale && <div className="net-note">Reconnecting to the host…</div>}
 
       <div className="board">
         <main className="field">
           <section className={`opps n${others.length}`}>
             {others.map((p) => (
               <div key={p} {...dz(`opp:${p}`, "opp-drop")}>
-                <PlayerZone s={s} p={p} me={me} active={s.turn === p} onOpen={() => (audio.play("open"), setPeek(p))} />
+                <PlayerZone s={s} p={p} me={me} active={s.turn === p && s.phase === "play"} onOpen={() => (audio.play("open"), setPeek(p))} onHall={setHallInfo} />
               </div>
             ))}
           </section>
@@ -213,6 +262,8 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
                 <TokenIcon token={seatToken(me)} size={22} />
               </span>
               <span className="zone-name">{mine.name}</span>
+              <HallBadge s={s} p={me} onOpen={setHallInfo} size={26} />
+              <Debts s={s} p={me} />
               <Stars n={completedColours(s, me).length} />
               <span className="zone-hint">{completedColours(s, me).length}/3 colours complete</span>
             </header>
@@ -227,6 +278,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
                       s={s}
                       g={g}
                       size="mine"
+                      sealed={!!mine.seal && mine.seal === g.id}
                       onCard={(c) => {
                         if (DEFS[s.deck[c]]?.kind !== "cross") return;
                         audio.play("select");
@@ -240,66 +292,42 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
             </div>
           </section>
 
-          <section className="hand" data-testid="hand" style={{ ["--hn" as string]: handN }}>
-            <>
-              {mine.hand.map((c, i) => (
-                <motion.div
-                  key={c}
-                  className={`hand-slot ${sel === c ? "lift" : ""} ${drag === c ? "held" : ""}`}
-                  style={{ zIndex: drag === c ? 200 : sel === c ? 40 : i }}
-                  drag={myTurn}
-                  dragSnapToOrigin
-                  dragMomentum={false}
-                  dragElastic={0.6}
-                  whileDrag={{ scale: 1.08, rotate: -3 }}
-                  onDragStart={() => {
-                    dragging.current = true;
-                    setSel(null);
-                    setDrag(c);
-                    audio.play("select");
-                  }}
-                  onDrag={(e) => {
-                    const pe = e as PointerEvent;
-                    const t = targetAt(pe.clientX, pe.clientY);
-                    setDropT((x) => (x === t ? x : t));
-                  }}
-                  onDragEnd={(e) => {
-                    const pe = e as PointerEvent;
-                    const t = targetAt(pe.clientX, pe.clientY);
-                    setDrag(null);
-                    setDropT(null);
-                    drop(c, t);
-                    setTimeout(() => (dragging.current = false), 60);
-                  }}
-                >
-                  {sel === c && myTurn && !drag && (
-                    <motion.div className="act-bar" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                      {opts.map((o) => (
-                        <button key={o.label} className={`btn sm ${o.cls ?? ""}`} disabled={!!o.off} onClick={() => (audio.play("click"), o.on())} title={o.off}>
-                          {o.label}
-                          {o.off && <small>{o.off}</small>}
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                  <Card id={c} k={s.deck[c]} selected={sel === c} onClick={() => tapHand(c)} layout={drag !== c} />
-                </motion.div>
-              ))}
-            </>
+          <section className={`hand ${myTurn ? "live" : ""}`} data-testid="hand" style={{ ["--hn" as string]: handN }}>
+            {mine.hand.map((c, i) => (
+              <div
+                key={c}
+                className={`hand-slot ${sel === c ? "lift" : ""} ${drag === c ? "held" : ""} ${sent?.card === c ? "sent" : ""}`}
+                style={{ zIndex: sel === c ? 40 : i }}
+                {...hd.bind(c, s.deck[c])}
+              >
+                {sel === c && myTurn && !drag && (
+                  <motion.div className="act-bar" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.12 }}>
+                    {opts.map((o) => (
+                      <button key={o.label} className={`btn sm ${o.cls ?? ""}`} disabled={!!o.off} onClick={() => (audio.play("click"), o.on())}>
+                        {o.label}
+                        {o.off && <small>{o.off}</small>}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+                <div className="slot-in">
+                  <Card id={c} k={s.deck[c]} selected={sel === c} onClick={() => tapHand(c)} />
+                </div>
+              </div>
+            ))}
             {!handN && <p className="none">Your hand is empty. You will draw 5 next turn.</p>}
           </section>
         </main>
 
         <aside className="rail">
           <div className="turn-info">
-            <AnimatePresence mode="wait">
-              <motion.div key={myTurn ? "mine" : (waitText ?? "x")} className={`turn-banner ${myTurn ? "mine" : ""}`} initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -8, opacity: 0 }}>
-                {myTurn ? "Your turn" : (waitText ?? "")}
-              </motion.div>
-            </AnimatePresence>
+            {/* No exit animation: a "wait" presence can get stuck on the old banner when turns change fast. */}
+            <motion.div key={myTurn ? "mine" : (waitText ?? "x")} className={`turn-banner ${myTurn ? "mine" : ""}`} initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.16 }}>
+              {myTurn ? "Your turn" : (waitText ?? "")}
+            </motion.div>
             {pend && s.phase === "play" && (
               <div className={`plays ${myTurn ? "" : "theirs"}`} data-testid="plays-left" style={{ ["--pc" as string]: seatColour(s.turn) }}>
-                {Array.from({ length: PLAYS }, (_, i) => (
+                {Array.from({ length: plays }, (_, i) => (
                   <i key={i} className={i < left ? "on" : ""} />
                 ))}
                 <span>
@@ -309,15 +337,22 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
               </div>
             )}
             {myTurn && (
-              <button className={`btn ${left === 0 ? "primary glow" : "ghost"} end`} onClick={() => (audio.play("click"), act({ type: "end" }))}>
-                End turn
-              </button>
+              <div className="turn-btns">
+                {power && (
+                  <button className="btn gold sm power-btn" onClick={() => (audio.play("click"), power.on())}>
+                    <HallCrest h={myHall!} size={20} /> {power.label}
+                  </button>
+                )}
+                <button className={`btn ${left === 0 ? "primary glow" : "ghost"} end`} onClick={() => (audio.play("click"), act({ type: "end" }))}>
+                  End turn
+                </button>
+              </div>
             )}
           </div>
 
           <div {...dz("play", "spot")}>
             <div className="spot-label">{drag ? "Drop here to play" : last ? last.caption : "Nothing played yet"}</div>
-            <AnimatePresence mode="popLayout">
+            <AnimatePresence mode="popLayout" initial={false}>
               {spotKey ? (
                 <motion.button
                   key={spotKey + (last?.caption ?? "")}
@@ -327,7 +362,6 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
                   exit={{ opacity: 0, transition: { duration: 0.1 } }}
                   transition={{ type: "spring", stiffness: 260, damping: 24 }}
                   onClick={() => (audio.play("open"), setPlayed(true))}
-                  title="See every card played"
                 >
                   <CardFace k={spotKey} />
                 </motion.button>
@@ -340,7 +374,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
           </div>
 
           <div className="rail-foot">
-            <div className="deck-mini" title="Draw pile">
+            <div className="deck-mini">
               <div className="card">
                 <CardFace k="" />
               </div>
@@ -352,7 +386,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
               History
             </button>
           </div>
-          {myTurn && <p className="rail-tip">Drag a card onto your courses to enrol, onto your bank to bank it, or onto this pile to play it. You can also tap it.</p>}
+          {myTurn && <p className="rail-tip">Drag a card onto your courses to enrol, onto your bank to bank it, onto a classmate or onto this pile to play it. You can also tap it.</p>}
         </aside>
       </div>
 
@@ -362,10 +396,14 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
         {flow && <Sheet key="sheet" s={s} me={me} flow={flow} setFlow={setFlow} act={act} myTurn={myTurn} />}
         {peek !== null && <AreaPeek key="peek" s={s} p={peek} me={me} onClose={() => setPeek(null)} />}
         {played && <PlayedModal key="played" s={s} me={me} onClose={() => setPlayed(false)} />}
+        {hallInfo !== null && <HallInfo key="hall" s={s} p={hallInfo} me={me} onClose={() => setHallInfo(null)} />}
+        {showPeek && isPeeking && !flow && <PeekSheet key="peekhand" s={s} me={me} onClose={() => setShowPeek(false)} />}
       </AnimatePresence>
 
+      {s.phase === "pick" && <HallPick s={s} me={me} act={act} />}
       <Prompts s={s} me={me} act={act} hold={fxBusy} />
       <Effects s={s} me={me} onBusy={setFxBusy} />
+      {hd.ghost}
 
       <AnimatePresence>
         {toast && (
@@ -379,7 +417,7 @@ export function Table({ client, onLeave }: { client: Client; onLeave: () => void
 
       <AnimatePresence>
         {confirmLeave && (
-          <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }} onClick={() => setConfirmLeave(false)}>
+          <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.14 } }} onClick={() => setConfirmLeave(false)}>
             <motion.div className="sheet small-sheet" initial={{ scale: 0.96 }} animate={{ scale: 1 }} onClick={(e) => e.stopPropagation()}>
               <h3>Leave the table?</h3>
               <p className="hint">

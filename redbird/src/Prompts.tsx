@@ -1,11 +1,11 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
-import { ActionIcon } from "./art";
+import { ActionIcon, DebtChip, HallCrest } from "./art";
 import { audio } from "./audio";
-import { payChoice } from "./bot";
+import { payChoice, settleChoice } from "./bot";
 import { Card, CardFace } from "./Card";
 import { COLOUR, DEFS } from "./engine/cards";
-import { type Action, type GameState, type Hit, payables, valueOf } from "./engine/game";
+import { type Action, type GameState, type Hit, TOKEN, payables, settleables, tokenReady, valueOf } from "./engine/game";
 
 function hitText(s: GameState, h: Hit): { title: string; body: string; icon: string } {
   const who = s.players[h.from].name;
@@ -18,9 +18,15 @@ function hitText(s: GameState, h: Hit): { title: string; body: string; icon: str
       return { title: "Credit Transfer", body: `${who} wants your completed ${g ? COLOUR[g.colour].short : ""} group.`, icon: "transfer" };
     }
     case "snipe":
-      return { title: "Waitlist Snipe", body: `${who} wants your ${DEFS[s.deck[h.cardId]]?.name ?? "course"}.`, icon: "snipe" };
+      return h.any
+        ? { title: "Priority Enrolment", body: `${who} wants your ${DEFS[s.deck[h.cardId]]?.name ?? "course"}, even from a finished group.`, icon: "priority" }
+        : { title: "Waitlist Snipe", body: `${who} wants your ${DEFS[s.deck[h.cardId]]?.name ?? "course"}.`, icon: "snipe" };
     case "swap":
       return { title: "Add/Drop", body: `${who} wants to swap their ${DEFS[s.deck[h.mine]]?.name} for your ${DEFS[s.deck[h.theirs]]?.name}.`, icon: "adddrop" };
+    case "claw":
+      return { title: "Bursary Clawback", body: `${who} wants ${h.picks.reduce((a, c) => a + valueOf(s, c), 0)} cr of notes from your bank.`, icon: "clawback" };
+    case "raid":
+      return { title: "Locker Raid", body: `${who} wants every card in your hand.`, icon: "raid" };
   }
 }
 
@@ -45,7 +51,12 @@ export function Prompts({ s, me, act, hold }: { s: GameState; me: number; act: (
   useEffect(() => {
     if (mine) audio.play(d!.kind === "appeal" ? "gavel" : "open");
   }, [mine, d?.kind, s.n]);
-  return <AnimatePresence>{mine && <motion.div key={d!.kind + s.n} className="scrim prompt-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.14 } }}>{body(s, me, act)}</motion.div>}</AnimatePresence>;
+  // No exit animation: a leaving prompt that lingers (fast changes can strand one) would sit on top of the new one and eat its taps.
+  return mine ? (
+    <motion.div key={d!.kind + s.n} className="scrim prompt-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.14 }}>
+      {body(s, me, act)}
+    </motion.div>
+  ) : null;
 }
 
 function body(s: GameState, me: number, act: (a: Action) => void) {
@@ -55,6 +66,8 @@ function body(s: GameState, me: number, act: (a: Action) => void) {
       return <AppealPrompt s={s} me={me} act={act} />;
     case "pay":
       return <PayPrompt s={s} me={me} act={act} />;
+    case "settle":
+      return <SettlePrompt s={s} me={me} act={act} />;
     case "place":
       return <PlacePrompt s={s} act={act} />;
     case "discard":
@@ -68,6 +81,7 @@ function AppealPrompt({ s, me, act }: { s: GameState; me: number; act: (a: Actio
   const d = s.pending as Extract<GameState["pending"], { kind: "appeal" }>;
   const h = d.hit;
   const appeals = s.players[me].hand.filter((c) => s.deck[c] === "A_appeal");
+  const token = tokenReady(s, me, h);
   const defending = h.to === me;
   const t = hitText(s, h);
   return (
@@ -77,14 +91,24 @@ function AppealPrompt({ s, me, act }: { s: GameState; me: number; act: (a: Actio
       </div>
       <h3>{defending ? (d.appeals ? "They appealed your appeal!" : t.title) : "They appealed your card!"}</h3>
       <p>{defending ? t.body : `${s.players[h.to].name} played an Academic Appeal against your ${t.title}.`}</p>
-      <p className="hint">You hold {appeals.length} Academic Appeal{appeals.length === 1 ? "" : "s"}.</p>
+      <p className="hint">
+        You hold {appeals.length} Academic Appeal{appeals.length === 1 ? "" : "s"}
+        {token ? " and your Student Union token" : ""}.
+      </p>
       <div className="row">
         <button className="btn ghost" onClick={() => (audio.play("click"), act({ type: "accept" }))}>
           {defending ? "Accept it" : "Let it stand"}
         </button>
-        <button className="btn primary big" onClick={() => act({ type: "appeal", card: appeals[0] })}>
-          Appeal!
-        </button>
+        {token && (
+          <button className="btn gold token-btn" onClick={() => act({ type: "appeal", card: TOKEN })}>
+            <HallCrest h="h7" size={22} /> Use the token
+          </button>
+        )}
+        {appeals.length > 0 && (
+          <button className="btn primary big" onClick={() => act({ type: "appeal", card: appeals[0] })}>
+            Appeal!
+          </button>
+        )}
       </div>
     </motion.div>
   );
@@ -149,6 +173,46 @@ function PayPrompt({ s, me, act }: { s: GameState; me: number; act: (a: Action) 
   );
 }
 
+/** No Mercy: settle a debt chip from your hand. */
+function SettlePrompt({ s, me, act }: { s: GameState; me: number; act: (a: Action) => void }) {
+  const d = s.pending as Extract<GameState["pending"], { kind: "settle" }>;
+  const all = useMemo(() => settleables(s, me), [s.n]);
+  const [pick, setPick] = useState<string[]>(() => settleChoice(s, me, d.amount));
+  const total = pick.reduce((a, c) => a + valueOf(s, c), 0);
+  const worth = all.reduce((a, c) => a + valueOf(s, c), 0);
+  const ok = total >= d.amount ? total - Math.min(...pick.map((c) => valueOf(s, c))) < d.amount : pick.length === all.length;
+  const free = s.players[me].hand.filter((c) => !all.includes(c));
+  return (
+    <motion.div className="sheet prompt pay settle" initial={{ y: 60 }} animate={{ y: 0 }}>
+      <h3>
+        <DebtChip size={30} /> Settle your debt to {s.players[d.to].name} <span className="amt">{d.amount} cr</span>
+      </h3>
+      <p className="hint">Hand over cards from your hand. {s.players[d.to].name} plays them at once: courses join their area, the rest is banked.</p>
+      <div className="pay-cards">
+        {all.map((c) => (
+          <Card key={c} k={s.deck[c]} small layout={false} selected={pick.includes(c)} onClick={() => (audio.play("select"), setPick((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])))} />
+        ))}
+        {free.map((c) => (
+          <Card key={c} k={s.deck[c]} small layout={false} dim />
+        ))}
+      </div>
+      {free.length > 0 && <p className="hint">A Free Elective can't settle a debt.</p>}
+      <div className="pay-foot">
+        <div className={`pay-total ${total >= d.amount ? "ok" : ""}`}>
+          {total} / {d.amount} cr
+        </div>
+        {worth < d.amount && <span className="hint">Not enough: hand over everything you can, and the rest is torn up.</span>}
+        <button className="btn ghost" onClick={() => setPick(settleChoice(s, me, d.amount))}>
+          Suggest
+        </button>
+        <button className="btn primary big" disabled={!ok} onClick={() => (audio.play("coin"), act({ type: "settle", cards: pick }))}>
+          {ok ? "Settle" : total < d.amount ? "Not enough" : "Too much"}
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
 function PlacePrompt({ s, act }: { s: GameState; act: (a: Action) => void }) {
   const d = s.pending as Extract<GameState["pending"], { kind: "place" }>;
   return (
@@ -179,7 +243,7 @@ function DiscardPrompt({ s, me, act }: { s: GameState; me: number; act: (a: Acti
     <motion.div className="sheet prompt discard" initial={{ y: 60 }} animate={{ y: 0 }}>
       <h3>Too many cards!</h3>
       <p className="hint">
-        Your bag holds 7. Discard {d.count} ({pick.length}/{d.count} chosen).
+        {hand.length - d.count > 0 ? `Your bag holds ${hand.length - d.count}.` : "Let one go."} Discard {d.count} ({pick.length}/{d.count} chosen).
       </p>
       <div className="pay-cards">
         {hand.map((c) => (

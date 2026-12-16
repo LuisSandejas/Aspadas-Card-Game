@@ -32,6 +32,8 @@ const DUR: Record<Fx["kind"], number> = {
 };
 
 let fxId = 0;
+/** `?fast` in the address speeds the table up (for testing). */
+export const FX_SPEED = typeof location !== "undefined" && new URLSearchParams(location.search).has("fast") ? 0.2 : 1;
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 function toFx(s: GameState, e: GameEvent, me: number): { fx?: DistOmit<Fx, "id">; sfx?: Sfx } {
@@ -67,6 +69,12 @@ function toFx(s: GameState, e: GameEvent, me: number): { fx?: DistOmit<Fx, "id">
           return { fx: { kind: "stamp", title: "WAITLIST SNIPE", sub: `${name(e.p)} is after a seat`, colour: "#2f86d6", icon: "snipe" }, sfx: "zip" };
         case "A_adddrop":
           return { fx: { kind: "stamp", title: "ADD / DROP", sub: `${name(e.p)} wants to swap with ${name(e.to)}`, colour: "#2f9a55", icon: "adddrop" }, sfx: "zip" };
+        case "A_priority":
+          return { fx: { kind: "stamp", title: "PRIORITY ENROLMENT", sub: `${name(e.p)} is after ${name(e.to) === "You" ? "your" : name(e.to) + "'s"} seat`, colour: "#a3264a", icon: "priority" }, sfx: "stamp" };
+        case "A_clawback":
+          return { fx: { kind: "stamp", title: "CLAWBACK", sub: `${name(e.p)} reaches into ${name(e.to) === "You" ? "your" : name(e.to) + "'s"} bank`, colour: "#2f6b4f", icon: "clawback" }, sfx: "stamp" };
+        case "A_raid":
+          return { fx: { kind: "stamp", title: "LOCKER RAID", sub: `${name(e.p)} opens ${name(e.to) === "You" ? "your" : name(e.to) + "'s"} locker`, colour: "#4a4f63", icon: "raid" }, sfx: "zip" };
       }
       return { sfx: "place" };
     case "oh":
@@ -88,6 +96,20 @@ function toFx(s: GameState, e: GameEvent, me: number): { fx?: DistOmit<Fx, "id">
         fx: e.key === "A_deans" ? { kind: "sparkle", title: "DEAN'S LIST", sub: e.text, icon: "deans" } : { kind: "sparkle", title: "DISTINCTION", sub: e.text, icon: "distinction" },
         sfx: "sparkle",
       };
+    case "block":
+      return { fx: { kind: "stamp", title: "SEALED!", sub: `The Warden's Seal stops ${name(e.to)}`, colour: "#2f9a55", icon: "appeal" }, sfx: "stamp" };
+    case "debt":
+      return { fx: { kind: "stamp", title: "DEBT CHIP", sub: `${name(e.p)} owe${e.p === me ? "" : "s"} ${name(e.to) === "You" ? "you" : name(e.to)} ${e.amount} cr`, colour: "#b8392c" }, sfx: "stamp" };
+    case "settle":
+      return e.amount ? { fx: { kind: "coins", from: e.p!, to: e.to!, amount: e.amount }, sfx: "coin" } : {};
+    case "claw":
+      return e.amount ? { fx: { kind: "coins", from: e.to!, to: e.p!, amount: e.amount }, sfx: "coin" } : {};
+    case "raid":
+      return { sfx: "zip" };
+    case "peek":
+    case "seal":
+    case "hall":
+      return { sfx: "select" };
     case "graduate":
       return {};
   }
@@ -126,7 +148,7 @@ export function Effects({ s, me, onBusy }: { s: GameState; me: number; onBusy?: 
     if (!cur) return;
     if (cur.kind === "typhoon") setShake((x) => x + 1);
     // with a long line waiting, hurry each one along
-    const t = setTimeout(() => setQueue((q) => q.slice(1)), DUR[cur.kind] / (queue.length > 2 ? 1.8 : 1));
+    const t = setTimeout(() => setQueue((q) => q.slice(1)), (DUR[cur.kind] * FX_SPEED) / (queue.length > 2 ? 1.8 : 1));
     return () => clearTimeout(t);
   }, [cur?.id]);
 
@@ -140,7 +162,7 @@ export function Effects({ s, me, onBusy }: { s: GameState; me: number; onBusy?: 
 
   return (
     <div className="fx-layer" aria-live="polite">
-      <AnimatePresence mode="wait">{cur && <Splash key={cur.id} fx={cur} s={s} me={me} />}</AnimatePresence>
+      <AnimatePresence>{cur && <Splash key={cur.id} fx={cur} s={s} me={me} />}</AnimatePresence>
     </div>
   );
 }

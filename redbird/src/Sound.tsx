@@ -16,7 +16,7 @@ export function SoundToggles() {
   const s = JSON.parse(raw) as typeof audio.settings;
   return (
     <div className="sound">
-      <button className={`icon-btn ${s.sfx ? "" : "off"}`} onClick={() => audio.toggle("sfx")} title={s.sfx ? "Sounds on" : "Sounds off"} aria-label="Sounds">
+      <button className={`icon-btn ${s.sfx ? "" : "off"}`} onClick={() => audio.toggle("sfx")} aria-label={s.sfx ? "Sounds on" : "Sounds off"}>
         <SpeakerIcon on={s.sfx} />
       </button>
     </div>

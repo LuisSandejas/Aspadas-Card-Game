@@ -1,5 +1,5 @@
 import { type MotionStyle, motion } from "framer-motion";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useState } from "react";
 import { ActionIcon, CardBackArt, CreditScene, OfficeIcon, SubjectIcon } from "./art";
 import { COLOUR, DEFS, type CardDef, type Colour } from "./engine/cards";
 
@@ -14,6 +14,10 @@ export const RULE: Record<string, string> = {
   A_distinction: "Add to a completed group. Its fee rises by 3 cr.",
   A_deans: "Add to a group with a Distinction. Fee +4 cr more.",
   A_surge: "Play with Office Hours to double the fee.",
+  A_priority: "Take one course from another player, even from a completed group.",
+  A_clawback: "Take up to two cards of your choice from another player's bank.",
+  A_raid: "Take every card from another player's hand.",
+  A_pod: "Put on any of your groups, finished or not. Its fee rises by 2 cr.",
   OH_tutor: "One player of your choice pays you the fee of any of your groups.",
 };
 export function ruleOf(d: CardDef): string {
@@ -36,6 +40,10 @@ const ACTION_TINT: Record<string, string> = {
   distinction: "#a67c1a",
   deans: "#1d3a8a",
   surge: "#b8392c",
+  priority: "#a3264a",
+  clawback: "#2f6b4f",
+  raid: "#4a4f63",
+  pod: "#1f6fb2",
 };
 const CREDIT_TINT: Record<number, [string, string]> = {
   1: ["#e6efe6", "#3f6b4f"],
@@ -207,7 +215,7 @@ function FaceInner({ k, as }: { k: string; as?: Colour }) {
       return (
         <div className={`face act a-${d.action}`} style={{ "--t": ACTION_TINT[d.action!] } as CSSProperties}>
           <Badge v={d.value} />
-          <div className="kind">Action card</div>
+          <div className="kind">{d.copies === 0 ? "No Mercy action" : "Action card"}</div>
           <div className="ico">
             <ActionIcon id={d.action!} size={30} />
           </div>
@@ -224,6 +232,13 @@ export function CardBack() {
       <CardBackArt />
     </div>
   );
+}
+
+/** Cards dropped by hand land where they were dropped: they skip the flight from the hand. */
+const grounded = new Map<string, number>();
+export function holdFlight(id: string) {
+  grounded.set(id, Date.now());
+  if (grounded.size > 40) for (const [k, t] of grounded) if (Date.now() - t > 3000) grounded.delete(k);
 }
 
 export function Card({
@@ -251,11 +266,12 @@ export function Card({
   style?: CSSProperties;
   as?: Colour;
 }) {
+  const [flies] = useState(() => !(id && Date.now() - (grounded.get(id) ?? 0) < 2000));
   return (
     <motion.button
       type="button"
       layout={layout}
-      layoutId={layout && id ? id : undefined}
+      layoutId={layout && id && flies ? id : undefined}
       className={`card ${small ? "small" : ""} ${selected ? "sel" : ""} ${dim ? "dim" : ""} ${onClick ? "tap" : ""} ${className}`}
       onClick={onClick}
       disabled={!onClick}

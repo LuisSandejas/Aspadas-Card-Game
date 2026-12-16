@@ -1,6 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  RED BIRD DIARIES: the 106 cards
-//  Credit 20 + Course 28 + Cross-listed 11 + Office Hours 13 + Action 34
+//  RED BIRD DIARIES: the cards
+//  Classic, 106: Credit 20 + Course 28 + Cross-listed 11 + Office Hours 13 + Action 34
+//  No Mercy, 113: the same, without Distinction and Dean's List, with an extra
+//  Exam Week Surge and the harsh cards: Priority Enrolment, Bursary Clawback,
+//  Locker Raid and Study Pod.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type Colour = "brown" | "lightblue" | "pink" | "orange" | "black" | "palegreen" | "red" | "yellow" | "green" | "darkblue";
@@ -32,7 +35,8 @@ export const COLOUR: Record<Colour, ColourInfo> = {
 };
 
 export type Kind = "credit" | "course" | "cross" | "oh" | "action";
-export type ActionId = "transfer" | "appeal" | "snipe" | "adddrop" | "fine" | "typhoon" | "allnighter" | "distinction" | "deans" | "surge";
+export type ActionId = "transfer" | "appeal" | "snipe" | "adddrop" | "fine" | "typhoon" | "allnighter" | "distinction" | "deans" | "surge" | "priority" | "clawback" | "raid" | "pod";
+export type DeckMode = "classic" | "nomercy";
 
 export interface CardDef {
   key: string;
@@ -41,7 +45,10 @@ export interface CardDef {
   /** Course code, as in the course catalogue. */
   code?: string;
   value: number;
+  /** Copies in the classic deck. */
   copies: number;
+  /** Copies in the No Mercy deck, when different. */
+  nm?: number;
   /** Course: its one colour. Cross-listed and Office Hours: its two colours. */
   colours?: Colour[];
   /** Free Elective and Private Tutoring: any colour. */
@@ -97,7 +104,7 @@ oh("OH_labs_res", "black", "palegreen");
 add({ key: "OH_tutor", kind: "oh", name: "Private Tutoring", value: 3, copies: 3, any: true, flavour: "One-on-one rates apply." });
 
 // ── Action (34) ──
-const act = (key: ActionId, name: string, value: number, copies: number, flavour: string) => add({ key: `A_${key}`, kind: "action", action: key, name, value, copies, flavour });
+const act = (key: ActionId, name: string, value: number, copies: number, flavour: string, nm?: number) => add({ key: `A_${key}`, kind: "action", action: key, name, value, copies, flavour, nm });
 act("transfer", "Credit Transfer", 5, 2, "Their completed requirement now counts for you.");
 act("appeal", "Academic Appeal", 4, 3, "Appeal approved. That never happened.");
 act("snipe", "Waitlist Snipe", 3, 3, "Someone dropped. You got the seat.");
@@ -105,19 +112,28 @@ act("adddrop", "Add/Drop", 3, 3, "Swap one of your courses for one of theirs.");
 act("fine", "Library Fine", 3, 3, "Overdue again? Pay 5 cr.");
 act("typhoon", "Typhoon Signal No. 8", 2, 3, "Classes cancelled! Everyone pays 2 cr for the hotpot.");
 act("allnighter", "All-Nighter at the Learning Commons", 1, 10, "Draw 2. Sleep is optional.");
-act("distinction", "Distinction", 3, 3, "+3 cr Office Hours fee.");
-act("deans", "Dean's List", 4, 2, "+4 cr more. Needs a Distinction.");
-act("surge", "Exam Week Surge", 1, 2, "Everyone needs help. Double the fee.");
+act("distinction", "Distinction", 3, 3, "+3 cr Office Hours fee.", 0);
+act("deans", "Dean's List", 4, 2, "+4 cr more. Needs a Distinction.", 0);
+act("surge", "Exam Week Surge", 1, 2, "Everyone needs help. Double the fee.", 3);
+
+// ── No Mercy only (12) ──
+act("priority", "Priority Enrolment", 3, 0, "Final-year students register first. Even for your seat.", 3);
+act("clawback", "Bursary Clawback", 3, 0, "The scholarship office would like a word.", 2);
+act("raid", "Locker Raid", 3, 0, "Everything in the locker is fair game.", 2);
+act("pod", "Study Pod", 2, 0, "Booked a pod at the Learning Commons. Fees just went up.", 4);
 
 export const DEFS: Record<string, CardDef> = Object.fromEntries(defs.map((d) => [d.key, d]));
 export const ALL_DEFS = defs;
 
-/** The full deck as keys, one per physical card (106). */
-export function deckKeys(): string[] {
+export const copiesIn = (d: CardDef, mode: DeckMode) => (mode === "nomercy" && d.nm !== undefined ? d.nm : d.copies);
+
+/** The full deck as keys, one per physical card (106 classic, 113 No Mercy). */
+export function deckKeys(mode: DeckMode = "classic"): string[] {
   const out: string[] = [];
-  for (const d of defs) for (let i = 0; i < d.copies; i++) out.push(d.key);
+  for (const d of defs) for (let i = 0; i < copiesIn(d, mode); i++) out.push(d.key);
   return out;
 }
+export const deckSize = (mode: DeckMode) => deckKeys(mode).length;
 
 export const isFree = (key: string) => key === "X_free";
 export const isTutor = (key: string) => key === "OH_tutor";

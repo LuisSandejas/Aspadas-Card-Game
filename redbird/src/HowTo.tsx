@@ -1,5 +1,7 @@
+import { DebtChip, HallCrest } from "./art";
 import { Card } from "./Card";
 import { COLOUR, COLOURS } from "./engine/cards";
+import { HALL_IDS, HALLS, hallText } from "./engine/halls";
 
 export function HowTo() {
   return (
@@ -83,6 +85,76 @@ export function HowTo() {
         When a card is played against you, you may answer with an Appeal to cancel it. The other side may appeal the appeal, and so on. An odd number of
         appeals cancels the card.
       </p>
+
+      <h3>No Mercy deck</h3>
+      <p>
+        Pick <b>No Mercy</b> in the game settings for a meaner term. Distinction and Dean's List leave the deck; these cards come in instead:
+      </p>
+      <div className="howto-cards">
+        <figure>
+          <Card k="A_priority" layout={false} />
+          <figcaption>
+            <b>Priority Enrolment</b> takes one course, even out of a completed group.
+          </figcaption>
+        </figure>
+        <figure>
+          <Card k="A_clawback" layout={false} />
+          <figcaption>
+            <b>Bursary Clawback</b> takes two cards of your choice from someone's transcript.
+          </figcaption>
+        </figure>
+        <figure>
+          <Card k="A_raid" layout={false} />
+          <figcaption>
+            <b>Locker Raid</b> takes another player's whole hand.
+          </figcaption>
+        </figure>
+        <figure>
+          <Card k="A_pod" layout={false} />
+          <figcaption>
+            <b>Study Pod</b> sits on any group and adds 2 cr to its fee.
+          </figcaption>
+        </figure>
+        <figure>
+          <Card k="A_surge" layout={false} />
+          <figcaption>
+            <b>Exam Week Surge</b>: three copies instead of two.
+          </figcaption>
+        </figure>
+      </div>
+      <ul>
+        <li className="howto-debt">
+          <DebtChip size={26} />
+          <span>
+            <b>Debt chips.</b> If you cannot cover a charge, what is left becomes a debt chip. At the start of your next turn you settle it from your
+            hand before you play. Courses you hand over go straight to the creditor's area, and the rest goes to their transcript. Whatever you cannot
+            cover is forgiven. If your hand has nothing that can settle, the chip is torn up.
+          </span>
+        </li>
+        <li>
+          <b>Free Elective limits.</b> A group counts only one Free Elective, and a Free Elective cannot settle a debt.
+        </li>
+        <li>Appeals still work against all of these.</li>
+      </ul>
+
+      <h3>Halls</h3>
+      <p>
+        Turn on <b>Halls</b> in the game settings and everyone joins one of the nine halls at the start of the term, from three on offer. Your crest
+        sits on your mat. Tap any crest to read what it does.
+      </p>
+      <div className="howto-halls">
+        {HALL_IDS.map((h) => (
+          <div key={h} className="hh-row">
+            <HallCrest h={h} size={44} />
+            <div>
+              <b>
+                {HALLS[h].name} · {HALLS[h].title}
+              </b>
+              <span>{hallText(h)}</span>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
